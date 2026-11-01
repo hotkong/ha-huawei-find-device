@@ -112,6 +112,34 @@ class MergeResultTests(unittest.TestCase):
         self.assertFalse(merged["stale"])
         self.assertNotIn("address", merged)
 
+    def test_geocode_failure_keeps_previous_address_when_nearby(self):
+        previous = {
+            "status": "ok",
+            "latitude": 18.2528,
+            "longitude": 109.5119,
+            "address": "Somewhere",
+        }
+        merged = _merge_result(
+            previous,
+            {"status": "ok", "latitude": 18.2529, "longitude": 109.512},
+        )
+        self.assertEqual(merged["address"], "Somewhere")
+        self.assertTrue(merged["address_stale"])
+
+    def test_geocode_failure_drops_address_when_moved(self):
+        previous = {
+            "status": "ok",
+            "latitude": 18.2528,
+            "longitude": 109.5119,
+            "address": "Somewhere",
+        }
+        merged = _merge_result(
+            previous,
+            {"status": "ok", "latitude": 18.35, "longitude": 109.60},
+        )
+        self.assertNotIn("address", merged)
+        self.assertFalse(merged["address_stale"])
+
     def test_failure_without_cache_does_not_invent_position(self):
         merged = _merge_result({}, {"status": "error", "last_error": "x"})
         self.assertNotIn("latitude", merged)
