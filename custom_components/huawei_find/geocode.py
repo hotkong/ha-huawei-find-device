@@ -1,11 +1,16 @@
 """Optional reverse geocoding of WGS-84 coordinates.
 
 The Huawei Cloud find-device API only returns coordinates, so a readable
-address has to come from a third-party service. Two providers are supported
+address has to come from a third-party service. Three providers are supported
 and can be selected in the integration options:
 
-    - amap (AMap / Gaode web service, requires a key, best CN coverage)
-    - osm  (OpenStreetMap Nominatim, no key, coarser CN coverage)
+    - huawei (Huawei map service embedded in the portal, no key)
+    - amap   (AMap / Gaode web service, requires a key, best CN coverage)
+    - osm    (OpenStreetMap Nominatim, no key, coarser CN coverage)
+
+Huawei and AMap return their address text big-region first without separators,
+so both are rebuilt from their structured components into the same
+small-region-first, comma-separated form Nominatim uses.
 
 Results are cached by rounded coordinates and OSM requests are serialised to
 respect the Nominatim usage policy (max 1 request per second).
@@ -16,7 +21,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import re
 import time
+from typing import Any
 
 import aiohttp
 
@@ -132,6 +139,102 @@ def _prune_cache() -> None:
         _CACHE.pop(key, None)
 
 
+_ADDRESS_PLACEHOLDER = "直辖村级区划"
+
+
+def _clean_part(value: Any) -> str:
+    """Normalise one address component (AMap reports absent fields as [])."""
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    if value is None:
+        return ""
+    return str(value).strip().strip(" ,，、")
+
+
+def _join_address(parts: list[str]) -> str | None:
+    """Join address parts small-to-large, dropping empties and exact duplicates."""
+    ordered: list[str] = []
+    for part in parts:
+        if part and part not in ordered:
+            ordered.append(part)
+    return ", ".join(ordered) or None
+
+
+def _strip_admin_prefix(text: str, levels: list[str]) -> str:
+    """Remove the big-to-small administrative prefix, leaving the finest part."""
+    remainder = text
+    for level in levels:
+        if level and remainder.startswith(level):
+            remainder = remainder[len(level) :]
+    return remainder.strip(" ,，、")
+
+
+def _reverse_comma_segments(text: str) -> str | None:
+    """Reverse an already comma-separated big-to-small description."""
+    segments = [segment.strip() for segment in re.split(r"[,，、]", text)]
+    segments = [segment for segment in segments if segment]
+    if len(segments) < 2:
+        return None
+    return ", ".join(reversed(segments))
+
+
+def _compose_huawei_address(description: Any, component: Any) -> str | None:
+    """Rebuild Huawei's one-line address as small-region-first, comma separated.
+
+    ``addressDescription`` is built as country + province + city + district +
+    township + detail without separators. The structured ``addressComponent``
+    lets us strip that prefix and put the detail first instead of parsing the
+    free-form text. Overseas descriptions already contain separators (for
+    example ``日本, 东京都, 东京``), so for those only the order is reversed.
+    """
+    text = _clean_part(description)
+    if not text:
+        return None
+    component = component if isinstance(component, dict) else {}
+
+    country_code = _clean_part(component.get("countryCode")).upper()
+    if country_code and country_code != "CN":
+        return _reverse_comma_segments(text) or text
+
+    levels = [
+        _clean_part(component.get("countryName")),
+        _clean_part(component.get("adminLevel1")),
+        _clean_part(component.get("adminLevel2")),
+        _clean_part(component.get("adminLevel3")),
+        _clean_part(component.get("adminLevel4")),
+    ]
+    detail = _strip_admin_prefix(text, levels)
+    township = levels[4]
+    if _ADDRESS_PLACEHOLDER in township:
+        township = ""
+    return _join_address(
+        [detail, township, levels[3], levels[2], levels[1], levels[0]]
+    )
+
+
+def _compose_amap_address(formatted: Any, component: Any) -> str | None:
+    """Rebuild AMap's formatted_address as small-region-first, comma separated."""
+    text = _clean_part(formatted)
+    if not text:
+        return None
+    component = component if isinstance(component, dict) else {}
+
+    levels = [
+        _clean_part(component.get("country")),
+        _clean_part(component.get("province")),
+        _clean_part(component.get("city")),
+        _clean_part(component.get("district")),
+        _clean_part(component.get("township")),
+    ]
+    detail = _strip_admin_prefix(text, levels)
+    township = levels[4]
+    if _ADDRESS_PLACEHOLDER in township:
+        township = ""
+    return _join_address(
+        [detail, township, levels[3], levels[2], levels[1], levels[0]]
+    )
+
+
 async def _amap(
     hass: HomeAssistant, api_key: str, latitude: float, longitude: float
 ) -> str | None:
@@ -159,10 +262,11 @@ async def _amap(
         return None
 
     regeocode = data.get("regeocode") or {}
-    address = regeocode.get("formatted_address")
-    if isinstance(address, list):  # AMap returns [] when no result
+    if not isinstance(regeocode, dict):
         return None
-    return address or None
+    return _compose_amap_address(
+        regeocode.get("formatted_address"), regeocode.get("addressComponent")
+    )
 
 
 async def _osm(hass: HomeAssistant, latitude: float, longitude: float) -> str | None:
@@ -177,7 +281,7 @@ async def _osm(hass: HomeAssistant, latitude: float, longitude: float) -> str | 
         "zoom": 18,
         "accept-language": "zh-CN,zh,en",
     }
-    headers = {"User-Agent": "HomeAssistant-huawei_find/0.8.1"}
+    headers = {"User-Agent": "HomeAssistant-huawei_find/0.8.2"}
 
     async with _OSM_LOCK:
         wait = OSM_MIN_INTERVAL - (time.monotonic() - _osm_last_request)
@@ -235,4 +339,6 @@ async def _huawei(
     if str(data.get("returnCode")) != "0":
         _LOGGER.debug("Huawei reverse geocode error: %s", data.get("returnCode"))
         return None
-    return data.get("addressDescription") or None
+    return _compose_huawei_address(
+        data.get("addressDescription"), data.get("addressComponent")
+    )
