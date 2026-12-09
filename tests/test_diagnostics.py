@@ -29,7 +29,7 @@ RESULT = {
         "right": {"percentage": 63, "stale": True},
         "case": {"percentage": None, "stale": True},
     },
-    "address": "江苏省苏州市相城区某小区 1 幢",
+    "address": "海南省三亚市吉阳区某小区 1 幢",
 }
 
 

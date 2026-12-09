@@ -131,17 +131,17 @@ class AddressFormattingTests(unittest.TestCase):
     def test_huawei_reorders_to_small_first(self):
         self.assertEqual(
             geocode._compose_huawei_address(
-                "江苏省苏州市姑苏区金阊街道苏州大学附属儿童医院景德路院区",
+                "广东省深圳市福田区莲花街道市民广场",
                 {
                     "countryName": "中国",
                     "countryCode": "CN",
-                    "adminLevel1": "江苏省",
-                    "adminLevel2": "苏州市",
-                    "adminLevel3": "姑苏区",
-                    "adminLevel4": "金阊街道",
+                    "adminLevel1": "广东省",
+                    "adminLevel2": "深圳市",
+                    "adminLevel3": "福田区",
+                    "adminLevel4": "莲花街道",
                 },
             ),
-            "苏州大学附属儿童医院景德路院区, 金阊街道, 姑苏区, 苏州市, 江苏省, 中国",
+            "市民广场, 莲花街道, 福田区, 深圳市, 广东省, 中国",
         )
 
     def test_huawei_direct_municipality_is_not_duplicated(self):
@@ -241,16 +241,16 @@ class AddressFormattingTests(unittest.TestCase):
     def test_amap_reorders_to_small_first(self):
         self.assertEqual(
             geocode._compose_amap_address(
-                "江苏省苏州市姑苏区金阊街道景德路303号",
+                "海南省三亚市吉阳区吉阳区直辖村级区划阳光雅园",
                 {
                     "country": "中国",
-                    "province": "江苏省",
-                    "city": "苏州市",
-                    "district": "姑苏区",
-                    "township": "金阊街道",
+                    "province": "海南省",
+                    "city": "三亚市",
+                    "district": "吉阳区",
+                    "township": "吉阳区直辖村级区划",
                 },
             ),
-            "景德路303号, 金阊街道, 姑苏区, 苏州市, 江苏省, 中国",
+            "阳光雅园, 吉阳区, 三亚市, 海南省, 中国",
         )
 
     def test_amap_empty_city_list_is_skipped(self):
@@ -326,21 +326,21 @@ class ProviderIntegrationFormattingTests(unittest.IsolatedAsyncioTestCase):
         payload = {
             "status": "1",
             "regeocode": {
-                "formatted_address": "江苏省苏州市姑苏区金阊街道景德路303号",
+                "formatted_address": "广东省深圳市福田区莲花街道福中三路2008号",
                 "addressComponent": {
                     "country": "中国",
-                    "province": "江苏省",
-                    "city": "苏州市",
-                    "district": "姑苏区",
-                    "township": "金阊街道",
+                    "province": "广东省",
+                    "city": "深圳市",
+                    "district": "福田区",
+                    "township": "莲花街道",
                 },
             },
         }
         session = _JsonSession(payload)
         with patch.object(geocode, "async_get_clientsession", return_value=session):
-            address = await geocode._amap(None, "key", 31.311681, 120.608955)
+            address = await geocode._amap(None, "key", 22.5431, 114.0579)
         self.assertEqual(
-            address, "景德路303号, 金阊街道, 姑苏区, 苏州市, 江苏省, 中国"
+            address, "福中三路2008号, 莲花街道, 福田区, 深圳市, 广东省, 中国"
         )
 
 

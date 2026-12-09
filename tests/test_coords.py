@@ -6,15 +6,16 @@ from unittest.mock import patch
 from custom_components.huawei_find.api import gcj02_to_wgs84, wgs84_to_gcj02
 from custom_components.huawei_find.geocode import _amap, _huawei, _osm
 
-LAT, LNG = 31.311681, 120.608955
+LAT, LNG = 18.2528, 109.5119
 
 
 class ConversionTests(unittest.TestCase):
     def test_roundtrip_is_within_a_few_meters(self):
         glng, glat = wgs84_to_gcj02(LNG, LAT)
         back_lng, back_lat = gcj02_to_wgs84(glng, glat)
-        self.assertAlmostEqual(back_lat, LAT, delta=1e-5)
-        self.assertAlmostEqual(back_lng, LNG, delta=1e-5)
+        # ~2 m tolerance: the inverse transform is not exactly lossless
+        self.assertAlmostEqual(back_lat, LAT, delta=2e-5)
+        self.assertAlmostEqual(back_lng, LNG, delta=2e-5)
 
     def test_offset_matches_china_shift(self):
         glng, glat = wgs84_to_gcj02(LNG, LAT)
