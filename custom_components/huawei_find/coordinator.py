@@ -199,6 +199,18 @@ def _merge_result(previous: dict[str, Any], result: dict[str, Any]) -> dict[str,
     return merged
 
 
+def _needs_geocode(result: dict[str, Any], provider: str) -> bool:
+    """Address lookup policy: fresh results always, stale ones only if needed.
+
+    A stale fix may still carry a previous address (kept by ``_merge_result``
+    within ``ADDRESS_KEEP_RADIUS``); only when nothing survived do we spend
+    one lookup so the location sensor does not get stuck on "unavailable".
+    """
+    if result.get("status") != "ok" or provider in (None, GEOCODE_NONE):
+        return False
+    return not result.get("result_stale") or not result.get("address")
+
+
 async def async_refresh_device(
     hass: HomeAssistant, runtime: HuaweiFindRuntime, device_id: str
 ) -> dict[str, Any]:
@@ -257,11 +269,9 @@ async def async_refresh_device(
             finally:
                 runtime.refreshing.discard(device_id)
 
-            if (
-                result.get("status") == "ok"
-                and not result.get("result_stale")
-                and runtime.geocode_provider != GEOCODE_NONE
-            ):
+            result = _merge_result(runtime.results.get(device_id) or {}, result)
+
+            if _needs_geocode(result, runtime.geocode_provider):
                 try:
                     address = await async_reverse_geocode(
                         hass,
@@ -280,8 +290,7 @@ async def async_refresh_device(
                 # Only set when successful: a None must not wipe the merged address
                 if address:
                     result["address"] = address
-
-            result = _merge_result(runtime.results.get(device_id) or {}, result)
+                    result["address_stale"] = False
 
             if result.get("status") == "ok":
                 runtime.reauth_requested = False

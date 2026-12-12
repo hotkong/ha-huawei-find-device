@@ -227,3 +227,47 @@ class MultiComponentDetectionTests(unittest.TestCase):
     def test_single_entry_stays_main(self):
         payload = {"cptLocateInfoList": [{"cptList": "0", "batteryStatus": ""}]}
         self.assertEqual(components_from_locate_result(payload, "9"), ["main"])
+
+
+class FreshnessTests(unittest.TestCase):
+    """The age rule: position age vs. battery age are separate signals."""
+
+    BASE = 1797076740000
+
+    def _payload(self, *, age_ms, extra=None):
+        locate_info = {
+            "latitude_WGS": 31.42,
+            "longitude_WGS": 120.44,
+            "batteryStatus": json.dumps({"percentage": "50"}),
+        }
+        locate_info.update(extra or {})
+        return {
+            "exeResult": "0",
+            "executeTime": self.BASE - age_ms,
+            "currentTime": self.BASE,
+            "locateInfo": json.dumps(locate_info),
+        }
+
+    def test_age_threshold_boundary(self):
+        at_limit = self._payload(age_ms=3600 * 1000)
+        self.assertFalse(_parse_locate_info(at_limit)["result_stale"])
+        over_limit = self._payload(age_ms=3601 * 1000)
+        self.assertTrue(_parse_locate_info(over_limit)["result_stale"])
+
+    def test_age_ignores_server_now_fallbacks(self):
+        """locateInfo.updateTime (and friends) must not make a fix look new."""
+        payload = self._payload(age_ms=48 * 3600 * 1000)
+        locate = json.loads(payload["locateInfo"])
+        locate["updateTime"] = self.BASE
+        locate["locateTime"] = self.BASE
+        payload["locateInfo"] = json.dumps(locate)
+        result = _parse_locate_info(payload)
+        self.assertTrue(result["result_stale"])
+        self.assertGreater(result["result_age"], 3600)
+
+    def test_old_position_does_not_age_battery(self):
+        payload = self._payload(age_ms=2 * 3600 * 1000)
+        result = _parse_locate_info(payload)
+        self.assertTrue(result["result_stale"])
+        self.assertFalse(result["battery_stale"])
+        self.assertFalse(result["network_stale"])

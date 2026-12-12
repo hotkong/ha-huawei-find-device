@@ -5,6 +5,7 @@ import unittest
 from datetime import datetime, timezone
 
 from custom_components.huawei_find import _merge_result
+from custom_components.huawei_find.coordinator import _needs_geocode
 from custom_components.huawei_find.api import (
     _parse_locate_info,
     bd09_to_gcj02,
@@ -297,3 +298,61 @@ class BatteryMergeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GeocodePolicyTests(unittest.TestCase):
+    """Only spend a reverse-geocode call when the result actually needs one."""
+
+    def test_fresh_result_is_geocoded(self):
+        self.assertTrue(_needs_geocode({"status": "ok"}, "huawei"))
+
+    def test_stale_result_with_surviving_address_is_skipped(self):
+        result = {"status": "ok", "result_stale": True, "address": "Somewhere"}
+        self.assertFalse(_needs_geocode(result, "huawei"))
+
+    def test_stale_result_without_address_still_looks_up(self):
+        self.assertTrue(_needs_geocode({"status": "ok", "result_stale": True}, "huawei"))
+
+    def test_disabled_provider_never_geocodes(self):
+        self.assertFalse(_needs_geocode({"status": "ok"}, "none"))
+
+
+class StaleAddressMergeTests(unittest.TestCase):
+    def test_stale_fix_near_previous_keeps_the_address(self):
+        previous = {
+            "status": "ok",
+            "latitude": 31.4204,
+            "longitude": 120.4460,
+            "address": "Somewhere",
+        }
+        merged = _merge_result(
+            previous,
+            {
+                "status": "ok",
+                "latitude": 31.4205,
+                "longitude": 120.4461,
+                "result_stale": True,
+            },
+        )
+        self.assertEqual(merged["address"], "Somewhere")
+        self.assertTrue(merged["address_stale"])
+        self.assertTrue(merged["result_stale"])
+
+    def test_stale_fix_far_away_drops_the_address(self):
+        previous = {
+            "status": "ok",
+            "latitude": 31.4204,
+            "longitude": 120.4460,
+            "address": "Somewhere",
+        }
+        merged = _merge_result(
+            previous,
+            {
+                "status": "ok",
+                "latitude": 31.55,
+                "longitude": 120.60,
+                "result_stale": True,
+            },
+        )
+        self.assertNotIn("address", merged)
+        self.assertTrue(merged["result_stale"])

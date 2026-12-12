@@ -170,12 +170,24 @@ class HuaweiDeviceRefreshButton(ButtonEntity):
             "refreshing": self._device["id"] in self._runtime.refreshing,
             "status": result.get("status") or "pending",
             "stale": result.get("stale", False),
+            "result_stale": bool(result.get("result_stale")),
+            "result_time": result.get("result_time"),
+            "result_age": result.get("result_age"),
             "last_attempt": (
                 last_attempt.isoformat()
                 if hasattr(last_attempt, "isoformat")
                 else last_attempt
             ),
         }
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                signal_update(self._runtime.entry.entry_id, self._device["id"]),
+                self.async_write_ha_state,
+            )
+        )
 
     async def async_press(self) -> None:
         self.hass.async_create_task(
