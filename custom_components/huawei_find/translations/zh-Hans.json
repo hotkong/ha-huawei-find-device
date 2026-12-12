@@ -3,9 +3,10 @@
     "step": {
       "user": {
         "title": "连接华为云",
-        "description": "选择认证方式：\n- 华为账号密码（推荐）：无需额外服务、不用抓 Cookie；登录会结束该账号的其他网页会话。\n- 粘贴 Cookie：最快；需登录 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头。\n- browserless：需要自己运行浏览器服务。",
+        "description": "选择认证方式：\n- 华为账号密码（推荐）：无需额外服务、不用抓 Cookie；登录会结束该账号的其他网页会话。\n- 扫码登录：用手机「华为账号」App 扫码并确认，不需要密码，也不需要 browserless。\n- 粘贴 Cookie：最快；需登录 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头。\n- browserless：需要自己运行浏览器服务。",
         "menu_options": {
           "account": "华为账号密码（推荐）",
+          "qr": "扫码登录",
           "paste": "粘贴 Cookie",
           "browser": "browserless 自动登录"
         }
@@ -20,9 +21,10 @@
       },
       "reauth_confirm": {
         "title": "重新授权华为云",
-        "description": "账号尾号 {account}。选择续期方式：\n- 华为账号密码（推荐）：不用抓 Cookie；登录会结束该账号的其他网页会话。\n- 粘贴新 Cookie：最快；需登录 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头。\n- browserless：需已配置浏览器服务。",
+        "description": "账号尾号 {account}。选择续期方式：\n- 华为账号密码（推荐）：不用抓 Cookie；登录会结束该账号的其他网页会话。\n- 扫码登录：用手机「华为账号」App 扫码并确认，不需要密码，也不需要 browserless。\n- 粘贴新 Cookie：最快；需登录 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头。\n- browserless：需已配置浏览器服务。",
         "menu_options": {
           "reauth_account": "华为账号密码（推荐）",
+          "reauth_qr": "扫码登录",
           "reauth_paste": "粘贴新 Cookie",
           "reauth_browser": "browserless 自动登录"
         }
@@ -111,6 +113,20 @@
           "password": "密码",
           "login_id": "要登录的华为 ID（仅手机号绑定多个账号时填）"
         }
+      },
+      "qr": {
+        "title": "扫码登录",
+        "description": "用手机上的「华为账号」App 扫描下面的二维码，并在手机上确认登录：\n\n{qr_image}\n\n图片不显示时，点这里打开[扫码页面]({qr_page})。二维码有效期约 30 秒，过期后再次提交即可生成新码。\n\n在手机上确认后，勾选下面的框并提交；扫码用的是手机上已有的华为登录态，不需要密码，也不需要 browserless。",
+        "data": {
+          "scanned": "我已在手机上确认登录"
+        }
+      },
+      "reauth_qr": {
+        "title": "扫码重新登录",
+        "description": "用手机上的「华为账号」App 扫描下面的二维码，并在手机上确认登录：\n\n{qr_image}\n\n图片不显示时，点这里打开[扫码页面]({qr_page})。二维码有效期约 30 秒，过期后再次提交即可生成新码。\n\n在手机上确认后，勾选下面的框并提交；扫码用的是手机上已有的华为登录态，不需要密码，也不需要 browserless。",
+        "data": {
+          "scanned": "我已在手机上确认登录"
+        }
       }
     },
     "error": {
@@ -124,7 +140,9 @@
       "rate_limited": "登录尝试过于频繁，请等几分钟再试。反复请求可能导致账号被锁定。",
       "login_session_failed": "华为登录会话未建立完整（loginID 为空）。请重试；若持续出现，请改用「粘贴 Cookie」。",
       "device_identity_error": "华为无法把本安装注册为登录设备。请重试；若持续失败，请改用「粘贴 Cookie」。",
-      "select_devices": "请至少选择一台要跟踪的设备。"
+      "select_devices": "请至少选择一台要跟踪的设备。",
+      "qr_expired": "二维码在手机确认前就过期了，已自动生成新码；请在约 30 秒内扫码并在手机上确认。",
+      "qr_waiting": "还没有检测到扫码或手机确认。请扫描二维码、在手机上点确认，然后再提交一次。"
     },
     "abort": {
       "already_configured": "该华为账号已经添加过了。",

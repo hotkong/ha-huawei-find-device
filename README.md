@@ -105,16 +105,17 @@ integration reads everything from Huawei Cloud.
 5. 勾选要跟踪的设备，提交。
 
 <p align="center">
-  <img src="assets/screenshots/config-flow.png" alt="添加集成：粘贴 Cookie / 用浏览器获取 Cookie / 华为账号密码 三选一" width="66%">
+  <img src="assets/screenshots/config-flow.png" alt="添加集成：粘贴 Cookie / 用浏览器获取 Cookie / 华为账号密码 / 扫码登录 四选一" width="66%">
 </p>
 
 > 必须从请求头复制：浏览器控制台里的 `document.cookie` 拿不到登录态的完整信息。
 
-> 不想手动复制？添加集成时先三选一：「粘贴 Cookie」「用浏览器获取 Cookie」或「华为账号密码」。
+> 不想手动复制？添加集成时先四选一：「粘贴 Cookie」「用浏览器获取 Cookie」「华为账号密码」或「扫码登录」。
+> 「扫码登录」用手机「华为账号」App 扫描集成里显示的二维码，在手机上确认即可；纯 HTTP，不需要密码、也不需要 browserless。二维码约 30 秒有效，过期后在对话框里再点一次提交即可换新码。
 > 「华为账号密码」由集成自己完成登录（纯 Python，不需要 browserless、不需要任何外部服务），
 > 密码只在登录流程中使用、**不写入 entry**；手机号绑定了多个华为 ID 时会多一步让你选择。
 > 选「用浏览器获取 Cookie」则要填 browserless 地址与华为账号密码，提交后会登录并把 Cookie 预填到确认页。
-> 重新授权时三种入口都有。
+> 重新授权时四种入口都有。
 >
 > **账号登录的设备身份**：账号网关只给已注册的设备发完整会话。集成在首次登录时为这一个安装注册一个设备——
 > 指纹里不带设备 id 时华为会分配一个新的；拿到的 id 存进条目，后续每次登录和重新授权都复用。
@@ -328,9 +329,9 @@ Requirements: Home Assistant **2026.11+** (tested on 2026.11.2), no extra depend
 Copy the `Cookie` request header (DevTools → Network → any find-device request) and paste
 it into the integration setup, then pick the devices to track. Repeat for a second account.
 
-Don't want to copy it by hand? Setup offers three sign-in paths: paste a `Cookie`, let the
-integration fetch one through a browserless instance, or sign in with the Huawei account and
-password (pure Python, no browserless needed — the password is used only for that login and
+Don't want to copy it by hand? Setup offers four sign-in paths: paste a `Cookie`, let the
+integration fetch one through a browserless instance, sign in with the Huawei account and
+password, or scan a QR code with the Huawei ID app (pure Python, no browserless needed — the password is used only for that login and
 is **not written to the entry**). Re-authentication offers the same three paths. Account
 login may invalidate other sessions of that account and can trigger a verification code, and
 repeated attempts are rate-limited locally after three failures; paste a cookie if you need

@@ -359,7 +359,7 @@ class ReauthMenuOrderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["step_id"], "reauth_confirm")
         self.assertEqual(
             result["menu_options"],
-            ["reauth_account", "reauth_paste", "reauth_browser"],
+            ["reauth_account", "reauth_qr", "reauth_paste", "reauth_browser"],
         )
         self.assertEqual(result["description_placeholders"]["account"], "5581")
 
@@ -368,7 +368,7 @@ class ReauthMenuOrderTests(unittest.IsolatedAsyncioTestCase):
 
         result = await flow.async_step_user()
 
-        self.assertEqual(result["menu_options"], ["account", "paste", "browser"])
+        self.assertEqual(result["menu_options"], ["account", "qr", "paste", "browser"])
 
     async def test_reauth_menu_survives_a_redraw_without_entry_data(self):
         """HA redraws a menu by calling the step again with None; that must work."""

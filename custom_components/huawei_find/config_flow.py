@@ -63,6 +63,7 @@ from .const import (
     GEOCODE_OSM,
     MAX_SCAN_INTERVAL,
 )
+from .qr_view import register_qr_views
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -103,6 +104,13 @@ BROWSER_SCHEMA = vol.Schema(
     }
 )
 PREVIEW_SCHEMA = vol.Schema({vol.Required(CONF_COOKIE): COOKIE_SELECTOR})
+QR_SCHEMA = vol.Schema(
+    {
+        vol.Required("scanned", default=True): BooleanSelector(
+            BooleanSelectorConfig()
+        ),
+    }
+)
 ACCOUNT_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ACCOUNT): TextSelector(
@@ -158,6 +166,12 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
         self._pending_password = ""
         self._pending_device_id: str | None = None
         self._pending_bridge_device_id: str | None = None
+        self._qr_challenge: auth.HuaweiQrChallenge | None = None
+        self._qr_task: Any = None
+        self._qr_result: auth.HuaweiLoginResult | None = None
+        self._qr_error: str | None = None
+        self._qr_store: Any = None
+        self._qr_token = ""
         self._reauth_pending = False
 
     @staticmethod
@@ -344,6 +358,170 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    # -- QR sign-in ---------------------------------------------------------
+    async def _async_qr_step(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """Show a QR code, wait for the phone to confirm it, then sign in."""
+        errors: dict[str, str] = {}
+        self._reauth_pending = step_id.startswith("reauth")
+
+        if user_input is not None:
+            result = self._qr_result
+            if result is not None:
+                outcome = await self._finish_qr_sign_in(result)
+                if isinstance(outcome, str):
+                    errors["base"] = outcome
+                    self._qr_challenge = None
+                    self._qr_token = ""
+                else:
+                    return outcome
+            elif self._qr_error == "expired":
+                # The code died before the phone was scanned; hand out a new
+                # one right away instead of asking the user to reopen the flow.
+                return await self._async_qr_begin(step_id, {"base": "qr_expired"})
+            elif self._qr_error:
+                errors["base"] = self._qr_error
+                self._qr_challenge = None
+                self._qr_token = ""
+            elif self._qr_task is None:
+                # No poller is running for the code on screen; start fresh.
+                self._qr_challenge = None
+                self._qr_token = ""
+            elif not self._qr_task.done():
+                errors["base"] = "qr_waiting"
+
+        if self._qr_challenge is None or self._qr_token == "":
+            return await self._async_qr_begin(step_id, errors)
+        return self._qr_form(step_id, errors)
+
+    async def _async_qr_begin(
+        self, step_id: str, errors: dict[str, str]
+    ) -> ConfigFlowResult:
+        try:
+            challenge = await auth.async_qr_login_start(device_id=self._device_id)
+        except auth.HuaweiLoginQrExpired:
+            errors["base"] = "qr_expired"
+            return self._qr_form(step_id, errors)
+        except auth.HuaweiLoginError as err:
+            _LOGGER.warning("Huawei QR sign-in could not start: %s", err)
+            errors["base"] = "cannot_connect"
+            return self._qr_form(step_id, errors)
+
+        self._qr_token = ""
+        try:
+            store = register_qr_views(self.hass)
+        except Exception as err:  # noqa: BLE001 - never leave the flow broken
+            _LOGGER.warning("Cannot serve the Huawei QR image: %s", err)
+            errors["base"] = "cannot_connect"
+            return self._qr_form(step_id, errors)
+
+        try:
+            token = store.put(challenge.content)
+        except Exception as err:  # noqa: BLE001 - never leave the flow broken
+            _LOGGER.warning("Cannot render the Huawei QR image: %s", err)
+            errors["base"] = "cannot_connect"
+            return self._qr_form(step_id, errors)
+
+        self._qr_challenge = challenge
+        self._qr_store = store
+        self._qr_token = token
+        self._qr_result = None
+        self._qr_error = None
+        self._qr_task = self.hass.async_create_task(
+            self._async_qr_wait(store, challenge, token)
+        )
+        if challenge.device_id:
+            self._device_id = challenge.device_id
+        return self._qr_form(step_id, errors)
+
+    async def _async_qr_wait(
+        self,
+        store: Any,
+        challenge: auth.HuaweiQrChallenge,
+        token: str,
+    ) -> None:
+        """Poll in the background while the flow dialog shows the code."""
+        def on_status(status: str) -> None:
+            store.set_status(token, status)
+
+        try:
+            result = await auth.async_qr_login_wait(
+                challenge, timeout=70, on_status=on_status
+            )
+        except auth.HuaweiLoginQrExpired:
+            if self._qr_token == token:
+                self._qr_error = "expired"
+            store.set_status(token, "expired")
+            return
+        except Exception as err:  # noqa: BLE001 - report, never hang the dialog
+            _LOGGER.warning("Huawei QR sign-in failed: %s", err)
+            if self._qr_token == token:
+                self._qr_error = "cannot_connect"
+            store.set_status(token, "error")
+            return
+        # A newer code may have replaced this one while the download ran.
+        if self._qr_token != token:
+            return
+        self._qr_result = result
+        self._qr_error = None
+        store.set_status(token, "ok")
+
+    def _qr_form(
+        self, step_id: str, errors: dict[str, str]
+    ) -> ConfigFlowResult:
+        token = self._qr_token
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=QR_SCHEMA,
+            errors=errors,
+            description_placeholders={
+                "qr_image": f"![华为账号扫码](/api/huawei_find/qr/{token}/image)",
+                "qr_page": f"/api/huawei_find/qr/{token}",
+            },
+        )
+
+    async def _finish_qr_sign_in(
+        self, result: auth.HuaweiLoginResult
+    ) -> "ConfigFlowResult | str":
+        self._qr_challenge = None
+        self._qr_task = None
+        self._qr_result = None
+        self._qr_token = ""
+        self._pending_device_id = result.device_id
+        self._pending_bridge_device_id = result.bridge_device_id
+        if result.device_id:
+            self._device_id = result.device_id
+        if result.bridge_device_id:
+            self._bridge_device_id = result.bridge_device_id
+        _, error = await self._validate_cookie(result.cookie)
+        if error:
+            return error
+        if self._reauth_pending:
+            return self._finish_reauth()
+        await self._async_set_unique_id()
+        return await self.async_step_devices()
+
+    async def async_step_qr(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is None and self._qr_challenge is None and self._is_redraw(
+            "qr"
+        ):
+            return await self._back_to_menu()
+        return await self._async_qr_step("qr", user_input)
+
+    async def async_step_reauth_qr(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if (
+            user_input is None
+            and self._qr_challenge is None
+            and self._is_redraw("reauth_qr")
+        ):
+            return await self._back_to_menu()
+        return await self._async_qr_step("reauth_qr", user_input)
+
     def _browser_options(self) -> dict[str, Any]:
         # No browser step was submitted (native account or paste path): keep the
         # existing options instead of overwriting them with empty strings.
@@ -470,7 +648,7 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         return self.async_show_menu(
-            step_id="user", menu_options=["account", "paste", "browser"]
+            step_id="user", menu_options=["account", "qr", "paste", "browser"]
         )
 
     async def async_step_paste(
@@ -651,7 +829,7 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         return self.async_show_menu(
             step_id="reauth_confirm",
-            menu_options=["reauth_account", "reauth_paste", "reauth_browser"],
+            menu_options=["reauth_account", "reauth_qr", "reauth_paste", "reauth_browser"],
             description_placeholders={"account": _account_tail(self._reauth_entry())},
         )
 

@@ -3,9 +3,10 @@
     "step": {
       "user": {
         "title": "Connect to Huawei Cloud",
-        "description": "Choose how to authenticate:\n- Huawei account and password (recommended): nothing extra to run and no cookie hunting; signing in ends other web sessions of the same account.\n- Paste a Cookie: fastest; copy the request header from the [cloud.huawei.com](https://cloud.huawei.com/) Find Device page.\n- browserless: needs a browser service you run yourself.",
+        "description": "Choose how to authenticate:\n- Huawei account and password (recommended): nothing extra to run and no cookie hunting; signing in ends other web sessions of the same account.\n- QR code: scan with the Huawei ID app on the phone; no password and no browserless service.\n- Paste a Cookie: fastest; copy the request header from the [cloud.huawei.com](https://cloud.huawei.com/) Find Device page.\n- browserless: needs a browser service you run yourself.",
         "menu_options": {
           "account": "Huawei account and password (recommended)",
+          "qr": "Sign in by QR code",
           "paste": "Paste a Cookie",
           "browser": "browserless auto-login"
         }
@@ -20,9 +21,10 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate Huawei Cloud",
-        "description": "Account ending {account}. Choose how to renew:\n- Huawei account and password (recommended): no cookie hunting; signing in ends other web sessions of the same account.\n- Paste a new Cookie: fastest; copy the request header from [cloud.huawei.com](https://cloud.huawei.com/).\n- browserless: needs a configured browser service.",
+        "description": "Account ending {account}. Choose how to renew:\n- Huawei account and password (recommended): no cookie hunting; signing in ends other web sessions of the same account.\n- QR code: scan with the Huawei ID app on the phone; no password and no browserless service.\n- Paste a new Cookie: fastest; copy the request header from [cloud.huawei.com](https://cloud.huawei.com/).\n- browserless: needs a configured browser service.",
         "menu_options": {
           "reauth_account": "Huawei account and password (recommended)",
+          "reauth_qr": "Sign in by QR code",
           "reauth_paste": "Paste a new Cookie",
           "reauth_browser": "browserless auto-login"
         }
@@ -111,6 +113,20 @@
           "password": "Password",
           "login_id": "Huawei ID to sign in as (only when the number has several)"
         }
+      },
+      "qr": {
+        "title": "Sign in by QR code",
+        "description": "Scan this code with the Huawei ID app on your phone, then confirm the sign-in there:\n\n{qr_image}\n\nIf the image does not render, open the [QR page]({qr_page}). The code is valid for about 30 seconds; if it expires, submit again for a new one.\n\nAfter confirming on the phone, tick the box and submit — the scan uses the phone's existing Huawei session, with no password and no browserless service.",
+        "data": {
+          "scanned": "I have confirmed the sign-in on my phone"
+        }
+      },
+      "reauth_qr": {
+        "title": "Sign in again by QR code",
+        "description": "Scan this code with the Huawei ID app on your phone, then confirm the sign-in there:\n\n{qr_image}\n\nIf the image does not render, open the [QR page]({qr_page}). The code is valid for about 30 seconds; if it expires, submit again for a new one.\n\nAfter confirming on the phone, tick the box and submit — the scan uses the phone's existing Huawei session, with no password and no browserless service.",
+        "data": {
+          "scanned": "I have confirmed the sign-in on my phone"
+        }
       }
     },
     "error": {
@@ -124,7 +140,9 @@
       "rate_limited": "Too many sign-in attempts. Wait a few minutes before trying again; Huawei can lock the account when it is asked repeatedly.",
       "login_session_failed": "The Huawei sign-in session was lost before it completed (blank loginID). Try again; if it keeps happening, use \"Paste a Cookie\" instead.",
       "device_identity_error": "Huawei could not register this installation as a login device. Try again; if it keeps failing, use \"Paste a Cookie\" instead.",
-      "select_devices": "Select at least one device to track."
+      "select_devices": "Select at least one device to track.",
+      "qr_expired": "That QR code expired before the phone confirmed it. A new code was generated; scan it and confirm within about 30 seconds.",
+      "qr_waiting": "Huawei has not seen the scan or the phone confirmation yet. Scan the code, confirm on the phone, then submit again."
     },
     "abort": {
       "already_configured": "This Huawei account is already configured.",
