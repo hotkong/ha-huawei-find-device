@@ -435,7 +435,7 @@ class HuaweiPositionStatusSensor(SensorEntity):
     def _value_from(result: dict) -> str:
         if not result:
             return "unknown"
-        if result.get("status") != "ok" or result.get("stale"):
+        if result.get("status") != "ok" or result.get("stale") or result.get("result_stale"):
             return "stale"
         return "ok"
 

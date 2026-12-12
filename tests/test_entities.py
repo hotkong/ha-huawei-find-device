@@ -128,6 +128,11 @@ class EntityConstructionTests(unittest.TestCase):
         entity = HuaweiPositionStatusSensor(FakeRuntime({DEVICE["id"]: result}), DEVICE)
         self.assertEqual(entity.native_value, "stale")
 
+    def test_position_status_cached_result_is_stale(self):
+        result = dict(RESULT, result_stale=True)
+        entity = HuaweiPositionStatusSensor(FakeRuntime({DEVICE["id"]: result}), DEVICE)
+        self.assertEqual(entity.native_value, "stale")
+
     def test_position_status_unknown(self):
         entity = HuaweiPositionStatusSensor(FakeRuntime({}), DEVICE)
         self.assertEqual(entity.native_value, "unknown")
