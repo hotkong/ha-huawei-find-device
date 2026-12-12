@@ -108,6 +108,9 @@ def _merge_result(previous: dict[str, Any], result: dict[str, Any]) -> dict[str,
     """Keep the last known position when a refresh fails."""
     merged = dict(result)
     merged["last_attempt"] = dt_util.utcnow()
+    # A stale fix keeps the position but must not look freshly located.
+    if merged.get("located_at") is None and previous.get("located_at") is not None:
+        merged["located_at"] = previous["located_at"]
     if result.get("status") == "ok":
         merged["batteries"], inherited_battery = _merge_batteries(previous, result)
         merged["battery"] = aggregate_battery(merged["batteries"])
@@ -165,6 +168,7 @@ def _merge_result(previous: dict[str, Any], result: dict[str, Any]) -> dict[str,
             "network_stale",
             "result_stale",
             "result_time",
+            "result_age",
             "screen_locked",
             "coordinate_system",
             "device_time",
@@ -253,7 +257,11 @@ async def async_refresh_device(
             finally:
                 runtime.refreshing.discard(device_id)
 
-            if result.get("status") == "ok" and runtime.geocode_provider != GEOCODE_NONE:
+            if (
+                result.get("status") == "ok"
+                and not result.get("result_stale")
+                and runtime.geocode_provider != GEOCODE_NONE
+            ):
                 try:
                     address = await async_reverse_geocode(
                         hass,

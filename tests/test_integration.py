@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from datetime import datetime, timezone
 
 from custom_components.huawei_find import _merge_result
 from custom_components.huawei_find.api import (
@@ -188,6 +189,33 @@ class MergeResultTests(unittest.TestCase):
         merged = _merge_result({}, {"status": "error", "last_error": "x"})
         self.assertNotIn("latitude", merged)
         self.assertFalse(merged["stale"])
+
+    def test_stale_success_keeps_previous_located_at(self):
+        previous = dict(
+            self.previous,
+            located_at=datetime(2026, 12, 12, 11, 0, tzinfo=timezone.utc),
+            result_age=5,
+        )
+        merged = _merge_result(
+            previous,
+            {
+                "status": "ok",
+                "latitude": 31.5,
+                "longitude": 120.5,
+                "result_stale": True,
+                "result_age": 7200,
+                "located_at": None,
+            },
+        )
+        self.assertEqual(merged["located_at"], previous["located_at"])
+        self.assertIs(merged["result_stale"], True)
+        self.assertEqual(merged["result_age"], 7200)
+
+    def test_failure_keeps_result_age(self):
+        previous = dict(self.previous, result_age=123, result_stale=True)
+        merged = _merge_result(previous, {"status": "error", "last_error": "x"})
+        self.assertEqual(merged["result_age"], 123)
+        self.assertTrue(merged["result_stale"])
 
 
 class BatteryMergeTests(unittest.TestCase):
