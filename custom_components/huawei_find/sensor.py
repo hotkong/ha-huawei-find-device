@@ -152,6 +152,7 @@ class HuaweiLocationSensor(SensorEntity):
             attrs["result_stale"] = bool(result.get("result_stale"))
         if result.get("result_time"):
             attrs["result_time"] = result["result_time"]
+            attrs["result_age"] = result.get("result_age")
         if result.get("last_error"):
             attrs[ATTR_ERROR] = result["last_error"]
         return attrs

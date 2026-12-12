@@ -53,6 +53,7 @@ def sanitize_result(result: dict[str, Any] | None) -> dict[str, Any] | None:
         "coordinate_system": result.get("coordinate_system"),
         "device_time": result.get("device_time"),
         "result_time": result.get("result_time"),
+        "result_age": result.get("result_age"),
         "result_stale": result.get("result_stale"),
         "located_at": _iso(result.get("located_at")),
         "last_attempt": _iso(result.get("last_attempt")),

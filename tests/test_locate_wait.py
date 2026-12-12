@@ -70,14 +70,30 @@ class LocatePollingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"], "ok")
         self.assertFalse(result["result_stale"])
 
-    async def test_offline_cache_is_accepted_and_flagged(self):
+    async def test_transient_cache_result_keeps_polling(self):
+        # A watch can answer -1 -> 900 -> 0; only "0" proves the run finished.
         self.client.async_query = AsyncMock(
-            return_value=_payload("900", OLD_MS)
+            side_effect=[
+                _payload("900", OLD_MS),
+                _payload("0", NEW_MS, lat=31.43),
+            ]
         )
 
         result = await self.client.async_locate_and_wait(DEVICE)
 
-        self.assertEqual(self.client.async_query.await_count, 1)
+        self.assertEqual(self.client.async_query.await_count, 2)
+        self.assertEqual(result["status"], "ok")
+        self.assertFalse(result["result_stale"])
+        self.assertAlmostEqual(result["latitude"], 31.43, places=5)
+
+    async def test_persistent_cache_result_falls_back_stale(self):
+        self.client.async_query = AsyncMock(
+            side_effect=[_payload("900", OLD_MS) for _ in range(LOCATE_POLL_ATTEMPTS + 2)]
+        )
+
+        result = await self.client.async_locate_and_wait(DEVICE)
+
+        self.assertEqual(self.client.async_query.await_count, LOCATE_POLL_ATTEMPTS)
         self.assertEqual(result["status"], "ok")
         self.assertTrue(result["result_stale"])
 

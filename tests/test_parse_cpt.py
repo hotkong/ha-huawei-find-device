@@ -133,7 +133,8 @@ class EarbudBatteryTests(unittest.TestCase):
         payload = _earbud_payload()
         payload.pop("exeResult")
         result = _parse_locate_info(payload, per_device_type="1")
-        self.assertFalse(result["result_stale"])
+        # No exeResult, but the fix itself is 10 days old -> stale by age.
+        self.assertTrue(result["result_stale"])
         self.assertTrue(result["battery_stale"])  # component timestamps are 10 days old
 
     def test_watch_uses_main_component(self):
@@ -155,6 +156,54 @@ class EarbudBatteryTests(unittest.TestCase):
         payload["cptLocateInfoList"][0]["cptList"] = "9"
         result = _parse_locate_info(payload, per_device_type="1")
         self.assertIn("component_9", result["batteries"])
+
+    def test_exe_result_zero_with_an_old_fix_is_stale(self):
+        """Earbuds away from the phone answer "0" with the last sync time."""
+        payload = {
+            "exeResult": "0",
+            "executeTime": 1796881450094,
+            "currentTime": 1797076747206,
+            "cptLocateInfoList": [
+                {
+                    "cptList": "0",
+                    "coordinateInfoList": [
+                        json.dumps(
+                            {
+                                "latitude": 31.3251733,
+                                "longitude": 120.4301412,
+                                "sysType": "1",
+                                "time": "1796990553699",
+                            }
+                        )
+                    ],
+                }
+            ],
+        }
+        result = _parse_locate_info(payload, per_device_type="1")
+        self.assertIsNotNone(result)
+        self.assertTrue(result["result_stale"])
+        # int() truncates: 86193.507s between currentTime and the last sync.
+        self.assertEqual(result["result_age"], 86193)
+
+    def test_fresh_fix_is_not_stale(self):
+        payload = _payload(
+            [
+                json.dumps(
+                    {
+                        "latitude": 31.32,
+                        "longitude": 120.44,
+                        "sysType": "1",
+                        "time": "1797076740000",
+                    }
+                )
+            ],
+            exe_result="0",
+        )
+        payload["executeTime"] = 1797076740000
+        payload["currentTime"] = 1797076745000
+        result = _parse_locate_info(payload, per_device_type="1")
+        self.assertFalse(result["result_stale"])
+        self.assertEqual(result["result_age"], 5)
 
 
 if __name__ == "__main__":
