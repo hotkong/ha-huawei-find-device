@@ -81,6 +81,12 @@ class HuaweiLocationTracker(TrackerEntity):
                 if isinstance(last_attempt, datetime)
                 else last_attempt
             )
+            # When the fix was produced by the device/cloud, and whether the
+            # cloud replayed a cached result (kept in sync with the location
+            # sensor so the tracker does not look fresher than it is).
+            attrs["result_time"] = result.get("result_time")
+            attrs["device_time"] = result.get("device_time")
+            attrs["result_stale"] = bool(result.get("result_stale"))
         if result.get("address"):
             attrs["address"] = result["address"]
         if result.get("last_error"):

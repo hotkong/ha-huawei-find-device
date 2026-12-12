@@ -37,7 +37,7 @@ from .const import (
     EP_HEARTBEAT,
     EP_QUERY,
     EP_SHARE_GRANTS,
-    LOCATE_TIMEOUT,
+    LOCATE_POLL_ATTEMPTS,
     POLL_INTERVAL,
     USER_AGENT,
 )
@@ -882,27 +882,41 @@ class HuaweiFindClient:
         return await self._post(EP_QUERY, self._query_payload(device, sequence))
 
     async def async_locate_and_wait(self, device: dict[str, Any]) -> dict[str, Any]:
-        """Send locate and poll for the result, up to LOCATE_TIMEOUT seconds."""
+        """Send locate and poll until the cloud reports this run finished.
+
+        While ``exeResult`` is ``"-1"`` the cloud still replays the previous
+        fix (with its old ``executeTime``), so that response must not be
+        treated as the new position. ``"0"`` means this run completed and
+        ``"900"`` is the cloud's cached result for an offline device; both are
+        final, the latter already flagged as stale by the parser.
+        """
         await self.async_locate(device)
 
-        deadline = time.monotonic() + LOCATE_TIMEOUT
         sequence = 0
         last_error = "Timed out waiting for coordinates"
+        pending: dict[str, Any] | None = None
 
-        while time.monotonic() < deadline:
+        for attempt in range(LOCATE_POLL_ATTEMPTS):
             data = await self.async_query(device, sequence)
             code = data.get("_code", -1)
             if code in (0, 1):
                 parsed = _parse_locate_info(data, device.get("per_device_type"))
-                if parsed is not None:
-                    parsed["status"] = "ok"
-                    return parsed
                 exe_result = str(
                     data.get("exeResult")
                     or _json_dict(data.get("locateInfo")).get("exeResult")
                     or ""
                 )
-                if exe_result == "0":
+                # code 1 and exeResult "-1" both mean "this run is still in
+                # flight"; any coordinates in that reply are the previous fix.
+                in_progress = code == 1 or exe_result == "-1"
+                if parsed is not None and not in_progress:
+                    parsed["status"] = "ok"
+                    return parsed
+                if parsed is not None:
+                    # Locate still running: this is the previous fix. Keep it
+                    # as a fallback in case the run never reports completion.
+                    pending = parsed
+                elif exe_result == "0":
                     last_error = "Huawei Cloud ran the locate but returned no coordinates (device may be offline)"
                     break
             elif code == 990:
@@ -917,7 +931,12 @@ class HuaweiFindClient:
                 last_error = f"API returned code={code}: {data.get('info') or ''}"
                 break
 
+            if attempt + 1 >= LOCATE_POLL_ATTEMPTS:
+                break
             sequence += 1
             await asyncio.sleep(POLL_INTERVAL)
 
+        if pending is not None:
+            pending["status"] = "ok"
+            return pending
         return {"status": "error", "last_error": last_error}

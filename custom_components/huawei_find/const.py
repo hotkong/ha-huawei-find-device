@@ -88,8 +88,10 @@ GEOCODE_CACHE_TTL = 600
 # Keep the previous address when the device has not really moved
 ADDRESS_KEEP_RADIUS = 300  # meters
 
-# Maximum time to wait for a locate result (seconds) and polling interval.
-LOCATE_TIMEOUT = 30
+# Bounded polling for a locate result: up to N queries, POLL_INTERVAL apart
+# (6 x 2s ≈ 12s). A fixed count keeps the request budget deterministic; the
+# first response usually still carries the previous fix (exeResult == "-1").
+LOCATE_POLL_ATTEMPTS = 6
 POLL_INTERVAL = 2.0
 
 # A battery reading older than this is flagged as stale (earbuds/watches return
