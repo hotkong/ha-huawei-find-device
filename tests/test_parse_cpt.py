@@ -119,6 +119,7 @@ class EarbudBatteryTests(unittest.TestCase):
         self.assertTrue(result["result_stale"])
         self.assertTrue(result["battery_stale"])
         self.assertEqual(result["result_time"], "2026-11-09T05:09:19.231000+00:00")
+        self.assertIsNone(result["located_at"])
         self.assertTrue(all(item["stale"] for item in result["batteries"].values()))
 
     def test_component_time_is_normalized(self):
@@ -204,6 +205,7 @@ class EarbudBatteryTests(unittest.TestCase):
         result = _parse_locate_info(payload, per_device_type="1")
         self.assertFalse(result["result_stale"])
         self.assertEqual(result["result_age"], 5)
+        self.assertIsNotNone(result["located_at"])
 
 
 if __name__ == "__main__":

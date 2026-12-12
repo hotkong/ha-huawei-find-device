@@ -484,7 +484,9 @@ def _parse_locate_info(
         else None,
         "coordinate_system": coord_sys,
         "device_time": _normalize_timestamp(device_time),
-        "located_at": datetime.now(timezone.utc),
+        # Only a fresh fix sets "when HA got a new position"; stale results keep
+        # the previous value through _merge_result() instead of pretending now.
+        "located_at": None if result_stale else datetime.now(timezone.utc),
     }
 
 
