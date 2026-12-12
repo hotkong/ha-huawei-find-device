@@ -329,6 +329,34 @@ def _component_battery(
     }
 
 
+def _exe_result(payload: dict[str, Any]) -> str:
+    """exeResult from the envelope (some portal builds nest it in locateInfo)."""
+    return str(
+        payload.get("exeResult")
+        or _json_dict(payload.get("locateInfo")).get("exeResult")
+        or ""
+    )
+
+
+def _as_stale(result: dict[str, Any], error: str) -> dict[str, Any]:
+    """Turn a replayed fix into a result that can never pass as fresh."""
+    stale = dict(result)
+    stale["status"] = "ok"
+    stale["result_stale"] = True
+    stale["located_at"] = None
+    stale["battery_stale"] = True
+    if stale.get("network_name") is not None:
+        stale["network_stale"] = True
+    batteries = stale.get("batteries") or {}
+    stale["batteries"] = {
+        name: {**item, "stale": True}
+        for name, item in batteries.items()
+        if isinstance(item, dict)
+    }
+    stale["last_error"] = error
+    return stale
+
+
 def _parse_locate_info(
     payload: dict[str, Any], per_device_type: Any = None
 ) -> dict[str, Any] | None:
@@ -341,6 +369,9 @@ def _parse_locate_info(
     coord_sys = ""
     accuracy: Any = None
     device_time: Any = None
+    # Only a real fix timestamp feeds the freshness age; device_time keeps its
+    # broader fallback chain for display only (some fields mean "server now").
+    coordinate_time: Any = coord.get("time")
     battery_status = _json_dict(locate_info.get("batteryStatus"))
     network_info = _json_dict(locate_info.get("networkInfo"))
     network_name = str(network_info.get("name") or "").strip() or None
@@ -386,7 +417,7 @@ def _parse_locate_info(
             candidate, entry_dict = chosen
             lng, lat, coord_sys = _coords_to_wgs84(candidate)
             accuracy = candidate.get("accuracy")
-            device_time = candidate.get("time")
+            device_time = coordinate_time = candidate.get("time")
 
     if lat is None or lng is None:
         return None
@@ -406,24 +437,25 @@ def _parse_locate_info(
 
     # --- batteries: phones report one value, wearables/earbuds per component.
     execute_time = payload.get("executeTime") or locate_info.get("executeTime")
-    exe_result = str(payload.get("exeResult") or "")
+    exe_result = _exe_result(payload)
     # "900" means the cloud is replaying a cached result; it is NOT final for
-    # a device that is still being located (watch: -1 -> 900 -> 0 observed),
-    # so the polling loop keeps going until "0" or the attempt cap.
-    # Earbuds/Tag that are away from the phone answer "0" at once with an old
-    # fix, so the result's own age decides staleness as well.
+    # a device that is still being located (watch: -1 -> 900 -> 0 observed).
+    # Earbuds/Tag answer "0" at once with an old fix, so the fix's own age
+    # decides position staleness as well.
+    exe_stale = exe_result not in ("", "0")
     current_time = _epoch_seconds(payload.get("currentTime"))
     result_age: int | None = None
     freshest = _epoch_seconds(execute_time)
-    device_seconds = _epoch_seconds(device_time)
-    if device_seconds is not None and (freshest is None or device_seconds > freshest):
-        freshest = device_seconds
+    coordinate_seconds = _epoch_seconds(coordinate_time)
+    if coordinate_seconds is not None and (
+        freshest is None or coordinate_seconds > freshest
+    ):
+        freshest = coordinate_seconds
     if freshest is not None:
         reference = current_time if current_time is not None else time.time()
         result_age = max(0, int(reference - freshest))
-    result_stale = (
-        exe_result not in ("", "0")
-        or (result_age is not None and result_age > LOCATE_STALE_SECONDS)
+    result_stale = exe_stale or (
+        result_age is not None and result_age > LOCATE_STALE_SECONDS
     )
 
     batteries: dict[str, dict[str, Any]] = {}
@@ -446,11 +478,11 @@ def _parse_locate_info(
             _json_dict(entry_dict.get("batteryStatus")),
             reported_at,
             entry_dict.get("connectType"),
-            result_stale,
+            exe_stale,
         )
     if not batteries:
         batteries[COMPONENT_MAIN] = _component_battery(
-            battery_status, execute_time, None, result_stale
+            battery_status, execute_time, None, exe_stale
         )
 
     battery_f = _as_float(locate_info.get("battery"))
@@ -466,7 +498,7 @@ def _parse_locate_info(
         "battery": int(battery_f) if battery_f is not None else None,
         "batteries": batteries,
         "battery_stale": bool(
-            result_stale or any(item["stale"] for item in batteries.values())
+            any(item["stale"] for item in batteries.values())
         ),
         "battery_charging": charging,
         "network_name": network_name,
@@ -475,7 +507,9 @@ def _parse_locate_info(
         "network_signal_max": (
             5 if network_type == "mobile" else 4
         ) if network_signal is not None else None,
-        "network_stale": result_stale,
+        # Battery/network only follow the cloud's completion status, not the
+        # 1-hour position-age rule (battery has its own 6-hour threshold).
+        "network_stale": exe_stale,
         "result_stale": result_stale,
         "result_time": _timestamp_iso(execute_time),
         "result_age": result_age,
@@ -904,39 +938,33 @@ class HuaweiFindClient:
     async def async_locate_and_wait(self, device: dict[str, Any]) -> dict[str, Any]:
         """Send locate and poll until the cloud reports this run finished.
 
-        While ``exeResult`` is ``"-1"`` the cloud still replays the previous
-        fix (with its old ``executeTime``); a transient ``"900"`` can appear
-        next while the run is still in flight (watch: -1 -> 900 -> 0). Only
-        ``"0"`` proves this run finished, so everything else keeps polling
-        until the attempt cap and falls back to the last fix (flagged stale).
+        Only ``exeResult == "0"`` proves this run completed. While it is
+        ``"-1"`` the cloud replays the previous fix (with its old
+        ``executeTime``); a transient ``"900"`` can appear next while the run
+        is still in flight (watch: -1 -> 900 -> 0). Anything else keeps
+        polling until the attempt cap and then falls back to the last fix,
+        which is forcibly marked stale so it can never pass as fresh.
         """
         await self.async_locate(device)
 
         sequence = 0
-        last_error = "Timed out waiting for coordinates"
-        pending: dict[str, Any] | None = None
+        last_error = "Locate did not complete within the polling window"
+        fallback: dict[str, Any] | None = None
 
         for attempt in range(LOCATE_POLL_ATTEMPTS):
             data = await self.async_query(device, sequence)
             code = data.get("_code", -1)
             if code in (0, 1):
+                completed = _exe_result(data) == "0"
                 parsed = _parse_locate_info(data, device.get("per_device_type"))
-                exe_result = str(
-                    data.get("exeResult")
-                    or _json_dict(data.get("locateInfo")).get("exeResult")
-                    or ""
-                )
-                # code 1, exeResult "-1" and a transient "900" all mean "this
-                # run has not finished"; any coordinates are the previous fix.
-                in_progress = code == 1 or exe_result in ("-1", "900")
-                if parsed is not None and not in_progress:
+                if completed and parsed is not None:
                     parsed["status"] = "ok"
                     return parsed
                 if parsed is not None:
-                    # Locate still running: this is the previous fix. Keep it
-                    # as a fallback in case the run never reports completion.
-                    pending = parsed
-                elif exe_result == "0":
+                    # This run has not finished: the coordinates are the
+                    # previous fix. Keep them only as a stale fallback.
+                    fallback = parsed
+                elif completed:
                     last_error = "Huawei Cloud ran the locate but returned no coordinates (device may be offline)"
                     break
             elif code == 990:
@@ -956,7 +984,6 @@ class HuaweiFindClient:
             sequence += 1
             await asyncio.sleep(POLL_INTERVAL)
 
-        if pending is not None:
-            pending["status"] = "ok"
-            return pending
+        if fallback is not None:
+            return _as_stale(fallback, last_error)
         return {"status": "error", "last_error": last_error}

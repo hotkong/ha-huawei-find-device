@@ -89,14 +89,15 @@ GEOCODE_CACHE_TTL = 600
 ADDRESS_KEEP_RADIUS = 300  # meters
 
 # Bounded polling for a locate result: up to N queries, POLL_INTERVAL apart
-# (6 x 2s ≈ 12s). A fixed count keeps the request budget deterministic; the
-# first response usually still carries the previous fix (exeResult == "-1"
-# or a transient "900").
+# (6 x 2s ≈ 10s; the last query is not followed by a sleep). A fixed count
+# keeps the request budget deterministic; the first response usually still
+# carries the previous fix (exeResult == "-1" or a transient "900").
 LOCATE_POLL_ATTEMPTS = 6
 POLL_INTERVAL = 2.0
 
-# A result whose own timestamp is older than this is flagged stale even when
+# A position whose own timestamp is older than this is flagged stale even when
 # the cloud says exeResult "0" (earbuds/Tag report the last sync, not a fix).
+# Battery keeps its own 6-hour threshold and is not affected by this value.
 LOCATE_STALE_SECONDS = 3600
 
 # A battery reading older than this is flagged as stale (earbuds/watches return

@@ -96,6 +96,7 @@ class LocatePollingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.client.async_query.await_count, LOCATE_POLL_ATTEMPTS)
         self.assertEqual(result["status"], "ok")
         self.assertTrue(result["result_stale"])
+        self.assertIsNone(result["located_at"])
 
     async def test_gives_up_after_the_fixed_number_of_polls(self):
         self.client.async_query = AsyncMock(
@@ -120,3 +121,67 @@ class LocatePollingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.client.async_query.await_count, 1)
         self.assertEqual(result["status"], "error")
         self.assertIn("no coordinates", result["last_error"])
+
+    async def test_missing_exe_result_is_not_completed(self):
+        self.client.async_query = AsyncMock(
+            side_effect=[_payload("", OLD_MS) for _ in range(LOCATE_POLL_ATTEMPTS + 2)]
+        )
+
+        result = await self.client.async_locate_and_wait(DEVICE)
+
+        self.assertEqual(self.client.async_query.await_count, LOCATE_POLL_ATTEMPTS)
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["result_stale"])
+        self.assertIsNone(result["located_at"])
+        self.assertIn("did not complete", result["last_error"])
+
+    async def test_unknown_exe_result_is_not_accepted_as_fresh(self):
+        self.client.async_query = AsyncMock(
+            side_effect=[_payload("2", NEW_MS) for _ in range(LOCATE_POLL_ATTEMPTS + 2)]
+        )
+
+        result = await self.client.async_locate_and_wait(DEVICE)
+
+        self.assertEqual(self.client.async_query.await_count, LOCATE_POLL_ATTEMPTS)
+        self.assertTrue(result["result_stale"])
+
+    async def test_code_one_with_completed_exe_result_is_accepted(self):
+        self.client.async_query = AsyncMock(
+            return_value=_payload("0", NEW_MS, code=1)
+        )
+
+        result = await self.client.async_locate_and_wait(DEVICE)
+
+        self.assertEqual(self.client.async_query.await_count, 1)
+        self.assertEqual(result["status"], "ok")
+        self.assertFalse(result["result_stale"])
+
+    async def test_fallback_keeps_error_from_terminal_reply(self):
+        no_coords = _payload("0", NEW_MS)
+        no_coords["locateInfo"] = "{}"
+        self.client.async_query = AsyncMock(
+            side_effect=[_payload("-1", OLD_MS), no_coords]
+        )
+
+        result = await self.client.async_locate_and_wait(DEVICE)
+
+        self.assertEqual(self.client.async_query.await_count, 2)
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["result_stale"])
+        self.assertIsNone(result["located_at"])
+        self.assertIn("no coordinates", result["last_error"])
+
+    async def test_fallback_keeps_error_when_device_goes_offline(self):
+        self.client.async_query = AsyncMock(
+            side_effect=[
+                _payload("-1", OLD_MS),
+                {"_code": 990, "info": "device inactive"},
+            ]
+        )
+        self.client._session_is_valid = AsyncMock(return_value=True)
+
+        result = await self.client.async_locate_and_wait(DEVICE)
+
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(result["result_stale"])
+        self.assertIn("Device is offline", result["last_error"])

@@ -163,7 +163,7 @@ integration reads everything from Huawei Cloud.
 
 「刷新全部设备信息」按钮的属性：设备数、启用中的设备数、正在刷新的设备、各设备最近状态、当前 Cookie 已使用天数、最近一次会话保活是否成功及时间、累计保活失败次数。
 
-定位传感器的属性：`latitude`、`longitude`、`accuracy`、`coordinate_system`、`address`、`address_stale`、`device_time`、`result_time`、`result_stale`、`located_at`、`last_attempt`、`status`、`last_error`。电池属性里的 `reported_at`/`stale` 用来判断电量是否为云端缓存的旧值（`exeResult=900` 或超过 6 小时）。
+定位传感器的属性：`latitude`、`longitude`、`accuracy`、`coordinate_system`、`address`、`address_stale`、`device_time`、`result_time`、`result_age`、`result_stale`、`located_at`、`last_attempt`、`status`、`last_error`。`result_age` 是云端结果距今的秒数，超过 1 小时或云端未确认本次完成时 `result_stale=true`；此时坐标仍保留（最后已知位置），但 `located_at` 不刷新、也不会用旧坐标改写地址。电池属性里的 `reported_at`/`stale` 用来判断电量是否为云端缓存的旧值（`exeResult` 非 `0` 或超过 6 小时）。
 
 ### 配置项
 
