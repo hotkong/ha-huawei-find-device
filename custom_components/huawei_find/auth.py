@@ -152,9 +152,12 @@ class HuaweiLoginThrottled(HuaweiLoginCodeRequired):
     """Too many attempts in the cooldown window, or Huawei's risk control fired."""
 
 
+class HuaweiLoginQrExpired(HuaweiLoginError):
+    """The QR code expired or timed out before the phone confirmed it."""
+
+
 class HuaweiLoginAccountChoice(HuaweiLoginError):
     """The phone is bound to several accounts and one must be chosen.
-
     The same exception carries the device ids registered before the choice was
     requested, so the next attempt can reuse them instead of registering a
     second device for the same installation.
@@ -185,6 +188,31 @@ class HuaweiLoginResult:
     bridge_device_id: str | None = None
     device_reset: bool = False
     cookies: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class HuaweiQrChallenge:
+    """State of one QR sign-in attempt.
+
+    Huawei hands out two things when the login page asks for a QR code: the
+    string to render (``content``) and a ``qrToken`` used to poll for the scan.
+    Both belong to the cookie session that created them, so the cookies and the
+    page token are carried into the polling call.
+    """
+
+    qr_token: str
+    content: str
+    cookies: dict[str, str]
+    page_token: str
+    page_token_key: str
+    device_id: str | None
+    app_id: str
+    login_url: str
+    service: str
+    req_client_type: str
+    login_channel: str
+    async_url: str
+    interval: float = 2.0
 
 
 def _base_params() -> dict[str, str]:
@@ -228,6 +256,17 @@ def _portal_cookies(jar: aiohttp.CookieJar) -> dict[str, str]:
     for morsel in jar:
         domain = str(morsel["domain"] or "").lstrip(".")
         if domain != "cloud.huawei.com":
+            continue
+        picked[morsel.key] = morsel.value
+    return picked
+
+
+def _cas_cookies(jar: aiohttp.CookieJar) -> dict[str, str]:
+    """Collect the account-gateway cookies that keep a QR session alive."""
+    picked: dict[str, str] = {}
+    for morsel in jar:
+        domain = str(morsel["domain"] or "").lstrip(".")
+        if domain != "id1.cloud.huawei.com":
             continue
         picked[morsel.key] = morsel.value
     return picked
@@ -1118,51 +1157,72 @@ async def _async_login(
             chosen,
         )
 
-        # The portal home is what makes the signed-in cookies settle: it issues
-        # userId/isLogin/loginSecLevel/CSRFToken on top of the siteID/loginID/
-        # token pair the ticket callback already set.
-        async with await client.get(f"{PORTAL_BASE}/home", headers=NAVIGATION_HEADERS) as landing:
-            await landing.read()
-
-        cookies = _portal_cookies(jar)
-
-        # Measured against the live API: the token, loginID and siteID cookies
-        # plus a CSRFToken header equal to the CSRFToken cookie are what the
-        # find-device endpoints authenticate with. A missing or mismatched one
-        # answers "Unauthorized for user offline".
-        missing = [
-            name
-            for name in ("token", "loginID", "siteID", "CSRFToken")
-            if not cookies.get(name)
-        ]
-        if missing:
-            raise HuaweiLoginError(
-                "portal did not issue "
-                + ", ".join(missing)
-                + "; the login did not settle"
-            )
-
-        cookie_header = "; ".join(f"{name}={value}" for name, value in cookies.items())
-        # A completed login proves the account is not being hammered; drop the
-        # attempt history so ordinary re-authentication is never refused.
-        _attempts.pop(user_account, None)
-        _LOGGER.debug(
-            "Huawei login ok: cookies=%d csrf=%s device=%s login_id=%s",
-            len(cookies),
-            bool(cookies.get("CSRFToken")),
-            bool(device_id),
-            bool(chosen),
+        return await _settle_portal_login(
+            client,
+            jar,
+            user_account,
+            device_id,
+            bridge_device_id,
+            chosen,
+            device_reset,
         )
-        return HuaweiLoginResult(
-            cookie=cookie_header,
-            user_id=cookies.get("userId"),
-            csrf_token=cookies.get("CSRFToken"),
-            login_id=chosen,
-            device_id=device_id,
-            bridge_device_id=bridge_device_id,
-            device_reset=device_reset,
-            cookies=cookies,
+
+
+async def _settle_portal_login(
+    client: _Session,
+    jar: aiohttp.CookieJar,
+    user_account: str,
+    device_id: str | None,
+    bridge_device_id: str | None,
+    chosen: str | None,
+    device_reset: bool,
+) -> HuaweiLoginResult:
+    """Read the portal home and turn the settled cookies into a login result."""
+    # The portal home is what makes the signed-in cookies settle: it issues
+    # userId/isLogin/loginSecLevel/CSRFToken on top of the siteID/loginID/
+    # token pair the ticket callback already set.
+    async with await client.get(f"{PORTAL_BASE}/home", headers=NAVIGATION_HEADERS) as landing:
+        await landing.read()
+
+    cookies = _portal_cookies(jar)
+
+    # Measured against the live API: the token, loginID and siteID cookies
+    # plus a CSRFToken header equal to the CSRFToken cookie are what the
+    # find-device endpoints authenticate with. A missing or mismatched one
+    # answers "Unauthorized for user offline".
+    missing = [
+        name
+        for name in ("token", "loginID", "siteID", "CSRFToken")
+        if not cookies.get(name)
+    ]
+    if missing:
+        raise HuaweiLoginError(
+            "portal did not issue "
+            + ", ".join(missing)
+            + "; the login did not settle"
         )
+
+    cookie_header = "; ".join(f"{name}={value}" for name, value in cookies.items())
+    # A completed login proves the account is not being hammered; drop the
+    # attempt history so ordinary re-authentication is never refused.
+    _attempts.pop(user_account, None)
+    _LOGGER.debug(
+        "Huawei login ok: cookies=%d csrf=%s device=%s login_id=%s",
+        len(cookies),
+        bool(cookies.get("CSRFToken")),
+        bool(device_id),
+        bool(chosen),
+    )
+    return HuaweiLoginResult(
+        cookie=cookie_header,
+        user_id=cookies.get("userId"),
+        csrf_token=cookies.get("CSRFToken"),
+        login_id=chosen,
+        device_id=device_id,
+        bridge_device_id=bridge_device_id,
+        device_reset=device_reset,
+        cookies=cookies,
+    )
 
 
 async def async_login(
@@ -1183,6 +1243,260 @@ async def async_login(
             seed_cookies=seed_cookies,
             device_id=device_id,
             bridge_device_id=bridge_device_id,
+        )
+    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        raise HuaweiLoginError(f"cannot reach Huawei Cloud: {err}") from err
+
+
+def _qr_headers() -> dict[str, str]:
+    """Headers the portal's QR component uses for its form posts."""
+    return {
+        "User-Agent": USER_AGENT,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Origin": CAS_BASE,
+        "Referer": CAS_LOGIN_PAGE,
+        "X-Requested-With": "XMLHttpRequest",
+    }
+
+
+async def _async_qr_login_start(
+    *, device_id: str | None = None
+) -> HuaweiQrChallenge:
+    """Ask the portal for a QR code and keep the session that must poll it."""
+    jar = aiohttp.CookieJar(unsafe=True)
+    async with aiohttp.ClientSession(cookie_jar=jar) as session:
+        client = _Session(session)
+        async with await client.get(CAS_LOGIN_PAGE) as page:
+            await page.read()
+        switch = await client.ajax(
+            "common/getBaseSwitchInfo", {}, with_tokens=False, version=CAS_CVERSION_BASE
+        )
+        version = switch.get("cookieVersion")
+        if isinstance(version, str) and version:
+            client.cversion = version
+
+        # The page only returns the QR endpoints when the request names the
+        # portal service; asking with a bare page name answers a generic page.
+        url_param = urlencode(
+            {
+                "service": PORTAL_LOGIN,
+                "clientID": CLIENT_ID,
+                "reqClientType": REQUEST_CLIENT_TYPE,
+                "loginChannel": LOGIN_CHANNEL,
+                "lang": "zh-cn",
+            }
+        )
+        page_info = await client.ajax(
+            "login/getPageInfo",
+            {
+                "service": PORTAL_LOGIN,
+                "pageName": "login",
+                "interfaceName": "login/getPageInfo",
+                "supportHarmonyTheme": "false",
+                "urlParam": url_param,
+            },
+            with_tokens=False,
+        )
+        local = page_info.get("localInfo") or {}
+        qr_source = local.get("getqrContent")
+        async_url = local.get("asyncURL")
+        if not isinstance(qr_source, str) or not isinstance(async_url, str):
+            raise HuaweiLoginError("the portal did not offer QR sign-in")
+        token = page_info.get("pageToken")
+        token_key = page_info.get("pageTokenKey")
+        if not isinstance(token, str) or not isinstance(token_key, str):
+            raise HuaweiLoginError("account gateway did not issue a page token")
+        tokens = {"pageToken": token, "pageTokenKey": token_key}
+
+        # The QR is bound to the device the login page registered, exactly like
+        # the password path; reuse the stored identity when there is one.
+        device_id, _device_reset = await _register_portal_device(
+            client, tokens, device_id
+        )
+
+        params = {
+            name: _query_value(qr_source, name) or ""
+            for name in (
+                "appID",
+                "confirmFlag",
+                "version",
+                "reqClientType",
+                "loginChannel",
+                "appBrand",
+            )
+        }
+        data = {**params, "deviceID": device_id or "", "deviceType": "7"}
+        async with session.post(
+            qr_source.split("?")[0],
+            data=data,
+            headers=_qr_headers(),
+            timeout=aiohttp.ClientTimeout(total=30),
+        ) as response:
+            text = await response.text()
+            status = response.status
+        if status >= 400:
+            raise HuaweiLoginError(f"QR service rejected the request ({status})")
+        try:
+            payload = json.loads(text)
+        except ValueError as err:
+            raise HuaweiLoginError("QR service returned non-JSON") from err
+        qr_token = payload.get("qrToken")
+        content = payload.get("content")
+        if not isinstance(qr_token, str) or not isinstance(content, str):
+            raise HuaweiLoginError(
+                f"QR service returned no code ({payload.get('resultCode')})"
+            )
+
+        interval = local.get("qrcodeRequestInterval")
+        try:
+            interval_s = max(1.0, float(interval) / 1000)
+        except (TypeError, ValueError):
+            interval_s = 2.0
+        _LOGGER.debug(
+            "Huawei QR sign-in code issued: device=%s", bool(device_id)
+        )
+        return HuaweiQrChallenge(
+            qr_token=qr_token,
+            content=content,
+            cookies=_cas_cookies(jar),
+            page_token=token,
+            page_token_key=token_key,
+            device_id=device_id,
+            app_id=str(local.get("qrAppID") or params.get("appID") or ""),
+            login_url=str(local.get("loginUrl") or PORTAL_BASE),
+            service=str(local.get("service") or PORTAL_LOGIN),
+            req_client_type=str(
+                local.get("reqClientType") or REQUEST_CLIENT_TYPE
+            ),
+            login_channel=str(local.get("loginChannel") or LOGIN_CHANNEL),
+            async_url=async_url,
+            interval=interval_s,
+        )
+
+
+async def async_qr_login_start(
+    *, device_id: str | None = None
+) -> HuaweiQrChallenge:
+    """Start a QR sign-in, mapping transport failures to a login error."""
+    try:
+        return await _async_qr_login_start(device_id=device_id)
+    except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+        raise HuaweiLoginError(f"cannot reach Huawei Cloud: {err}") from err
+
+
+async def _async_qr_login_wait(
+    challenge: HuaweiQrChallenge,
+    *,
+    timeout: float = 75,
+    on_status: Any = None,
+) -> HuaweiLoginResult:
+    """Poll until the phone confirms the scan, then finish the sign-in."""
+    jar = aiohttp.CookieJar(unsafe=True)
+    if challenge.cookies:
+        jar.update_cookies(
+            challenge.cookies, response_url=aiohttp.client.URL(CAS_BASE)
+        )
+    async with aiohttp.ClientSession(cookie_jar=jar) as session:
+        client = _Session(session)
+        tokens = {
+            "pageToken": challenge.page_token,
+            "pageTokenKey": challenge.page_token_key,
+        }
+        deadline = time.monotonic() + timeout
+        payload: dict[str, Any] | None = None
+        while time.monotonic() < deadline:
+            async with session.post(
+                f"{challenge.async_url}&t={random.random():.17f}",
+                data={"qrToken": challenge.qr_token},
+                headers=_qr_headers(),
+                timeout=aiohttp.ClientTimeout(total=30),
+            ) as response:
+                text = await response.text()
+            try:
+                payload = json.loads(text)
+            except ValueError as err:
+                raise HuaweiLoginError("QR status service returned non-JSON") from err
+            code = str(payload.get("resultCode") or "")
+            if code == "0":
+                break
+            if code == "103000201":
+                raise HuaweiLoginQrExpired("the QR code expired")
+            if code == "103000202" and on_status is not None:
+                on_status("scanned")
+            await asyncio.sleep(challenge.interval)
+        else:
+            raise HuaweiLoginQrExpired("timed out waiting for the scan")
+        if not payload:
+            raise HuaweiLoginQrExpired("the QR code expired")
+
+        qr_code = _query_value(challenge.content, "qRCode") or ""
+        login = await client.ajax(
+            "codeRemoteLogin",
+            {
+                "loginUrl": challenge.login_url,
+                "reqClientType": challenge.req_client_type,
+                "service": challenge.service,
+                "loginChannel": challenge.login_channel,
+                "lang": "zh-cn",
+                "appID": challenge.app_id,
+                "userID": payload.get("userID"),
+                "siteID": payload.get("siteID"),
+                "accountType": payload.get("accountType"),
+                "code": payload.get("code"),
+                "qrCode": qr_code,
+                "userAccount": payload.get("userAccount"),
+                "opType": payload.get("opType"),
+            },
+            tokens=tokens,
+        )
+        if not _succeeded(login):
+            raise HuaweiLoginError(
+                "QR sign-in was refused: "
+                f"{login.get('errorCode')} {login.get('errorDesc')}".strip()
+            )
+        callback = login.get("callbackURL")
+        if not isinstance(callback, str) or not callback:
+            raise HuaweiLoginError("QR sign-in returned no callback URL")
+        async with await client.get(
+            callback, headers=NAVIGATION_HEADERS, allow_redirects=True
+        ) as hop:
+            await hop.read()
+
+        user_account = str(payload.get("userAccount") or "").strip()
+        if not user_account:
+            raise HuaweiLoginError("QR sign-in returned no account")
+        # A scan by a trusted phone already proves the account; the bridge, when
+        # it is needed at all, gets no password and the flow reports the limit.
+        bridge_device_id = await _complete_oauth_authorization(
+            session,
+            client,
+            user_account,
+            "",
+            challenge.device_id,
+            None,
+            None,
+        )
+        return await _settle_portal_login(
+            client,
+            jar,
+            user_account,
+            challenge.device_id,
+            bridge_device_id,
+            None,
+            False,
+        )
+
+
+async def async_qr_login_wait(
+    challenge: HuaweiQrChallenge,
+    *,
+    timeout: float = 75,
+    on_status: Any = None,
+) -> HuaweiLoginResult:
+    """Wait for the QR sign-in, mapping transport failures to a login error."""
+    try:
+        return await _async_qr_login_wait(
+            challenge, timeout=timeout, on_status=on_status
         )
     except (aiohttp.ClientError, asyncio.TimeoutError) as err:
         raise HuaweiLoginError(f"cannot reach Huawei Cloud: {err}") from err
