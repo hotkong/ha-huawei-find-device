@@ -38,6 +38,7 @@ from .const import (
     EP_QUERY,
     EP_SHARE_GRANTS,
     LOCATE_POLL_ATTEMPTS,
+    LOCATE_STALE_SECONDS,
     POLL_INTERVAL,
     USER_AGENT,
 )
@@ -406,8 +407,24 @@ def _parse_locate_info(
     # --- batteries: phones report one value, wearables/earbuds per component.
     execute_time = payload.get("executeTime") or locate_info.get("executeTime")
     exe_result = str(payload.get("exeResult") or "")
-    # "900" means the cloud is replaying a cached result (device offline).
-    result_stale = exe_result not in ("", "0")
+    # "900" means the cloud is replaying a cached result; it is NOT final for
+    # a device that is still being located (watch: -1 -> 900 -> 0 observed),
+    # so the polling loop keeps going until "0" or the attempt cap.
+    # Earbuds/Tag that are away from the phone answer "0" at once with an old
+    # fix, so the result's own age decides staleness as well.
+    current_time = _epoch_seconds(payload.get("currentTime"))
+    result_age: int | None = None
+    freshest = _epoch_seconds(execute_time)
+    device_seconds = _epoch_seconds(device_time)
+    if device_seconds is not None and (freshest is None or device_seconds > freshest):
+        freshest = device_seconds
+    if freshest is not None:
+        reference = current_time if current_time is not None else time.time()
+        result_age = max(0, int(reference - freshest))
+    result_stale = (
+        exe_result not in ("", "0")
+        or (result_age is not None and result_age > LOCATE_STALE_SECONDS)
+    )
 
     batteries: dict[str, dict[str, Any]] = {}
     cpt_entries = payload.get("cptLocateInfoList") or []
@@ -461,6 +478,7 @@ def _parse_locate_info(
         "network_stale": result_stale,
         "result_stale": result_stale,
         "result_time": _timestamp_iso(execute_time),
+        "result_age": result_age,
         "screen_locked": str(locate_info.get("isLockScreen")) == "1"
         if locate_info.get("isLockScreen") is not None
         else None,
@@ -885,10 +903,10 @@ class HuaweiFindClient:
         """Send locate and poll until the cloud reports this run finished.
 
         While ``exeResult`` is ``"-1"`` the cloud still replays the previous
-        fix (with its old ``executeTime``), so that response must not be
-        treated as the new position. ``"0"`` means this run completed and
-        ``"900"`` is the cloud's cached result for an offline device; both are
-        final, the latter already flagged as stale by the parser.
+        fix (with its old ``executeTime``); a transient ``"900"`` can appear
+        next while the run is still in flight (watch: -1 -> 900 -> 0). Only
+        ``"0"`` proves this run finished, so everything else keeps polling
+        until the attempt cap and falls back to the last fix (flagged stale).
         """
         await self.async_locate(device)
 
@@ -906,9 +924,9 @@ class HuaweiFindClient:
                     or _json_dict(data.get("locateInfo")).get("exeResult")
                     or ""
                 )
-                # code 1 and exeResult "-1" both mean "this run is still in
-                # flight"; any coordinates in that reply are the previous fix.
-                in_progress = code == 1 or exe_result == "-1"
+                # code 1, exeResult "-1" and a transient "900" all mean "this
+                # run has not finished"; any coordinates are the previous fix.
+                in_progress = code == 1 or exe_result in ("-1", "900")
                 if parsed is not None and not in_progress:
                     parsed["status"] = "ok"
                     return parsed

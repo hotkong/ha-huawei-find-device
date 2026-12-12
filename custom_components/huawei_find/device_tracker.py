@@ -85,6 +85,7 @@ class HuaweiLocationTracker(TrackerEntity):
             # cloud replayed a cached result (kept in sync with the location
             # sensor so the tracker does not look fresher than it is).
             attrs["result_time"] = result.get("result_time")
+            attrs["result_age"] = result.get("result_age")
             attrs["device_time"] = result.get("device_time")
             attrs["result_stale"] = bool(result.get("result_stale"))
         if result.get("address"):
