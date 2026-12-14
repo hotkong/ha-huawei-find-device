@@ -185,6 +185,8 @@ class EarbudBatteryTests(unittest.TestCase):
         self.assertTrue(result["result_stale"])
         # int() truncates: 86193.507s between currentTime and the last sync.
         self.assertEqual(result["result_age"], 86193)
+        # fix_time uses the freshest evidence (the coordinate time is newer).
+        self.assertEqual(result["fix_time"], "2026-12-11T12:02:33.699000+00:00")
 
     def test_fresh_fix_is_not_stale(self):
         payload = _payload(
@@ -206,6 +208,7 @@ class EarbudBatteryTests(unittest.TestCase):
         self.assertFalse(result["result_stale"])
         self.assertEqual(result["result_age"], 5)
         self.assertIsNotNone(result["located_at"])
+        self.assertEqual(result["fix_time"], "2026-12-12T11:59:00+00:00")
 
 
 if __name__ == "__main__":
@@ -232,7 +235,9 @@ class MultiComponentDetectionTests(unittest.TestCase):
 class FreshnessTests(unittest.TestCase):
     """The age rule: position age vs. battery age are separate signals."""
 
-    BASE = 1797076740000
+    # Anchored to wall-clock time so the battery's own 6-hour check (which
+    # compares against time.time()) stays deterministic whenever tests run.
+    BASE = int(time.time() * 1000)
 
     def _payload(self, *, age_ms, extra=None):
         locate_info = {

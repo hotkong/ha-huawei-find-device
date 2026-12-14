@@ -54,7 +54,7 @@ integration reads everything from Huawei Cloud.
 - **不需要手机端 App**：设备上无需安装 Home Assistant Companion App，也不依赖任何手机端 HA 组件；`device_tracker` 和传感器由集成从华为云生成（设备需在华为云「查找设备」里可见、能联网）；
 - 一个「刷新全部设备信息」按钮 + 每台设备一个「刷新设备信息」按钮，自有设备和家人共享设备都支持；
 - 定位传感器显示地址；配置了地址源后不再显示经纬度，反查失败时显示「地址解析失败」，坐标仍保留在属性里；
-- 每台设备一个 GPS 追踪器，可绑定到 `person`，在原生地图显示；
+- 每台设备一个 GPS 追踪器，可绑定到 `person`，在原生地图显示；**只在拿到更新的定位时间时才发布**，适合与手机 App 的 tracker 同时绑定（轨迹更密，不会互相把对方顶回旧点）；
 - 电量、充电状态、上次定位状态各自独立成实体；
 - 自有手机额外提供网络名、网络类型（Wi-Fi/移动网络）和信号格数（Wi-Fi 0–4、移动网络 0–5）传感器；手机号不落库、不建实体；
 - 单次定位失败不会清空位置：沿用上次结果并标记为「过期」，HA 重启后也保留；
@@ -156,7 +156,7 @@ integration reads everything from Huawei Cloud.
 | `sensor.<device>_network_type` | 网络类型：Wi-Fi / 移动网络（仅自有手机） |
 | `sensor.<device>_network_signal` | 信号格数（Wi-Fi 0–4、移动网络 0–5；仅自有手机；属性含最大值与 stale） |
 | `sensor.<device>_last_locate_status` | 上次定位状态：成功 / 过期 / 未知（诊断类） |
-| `device_tracker.<device>` | GPS 追踪器，可绑定 `person` |
+| `device_tracker.<device>` | GPS 追踪器，可绑定 `person`；仅在定位时间前进时更新（属性含 `fix_time`/`result_time`/`result_age`/`result_stale`） |
 | 服务 `huawei_find.refresh` | 不传 `device_id` 时刷新全部设备；传 HA 设备 ID 只刷新该设备；等请求完成才返回 |
 | 服务 `huawei_find.set_cookie` | 直接更新会话 Cookie，无需操作界面（多账号时从账号下拉选择） |
 | 服务 `huawei_find.refresh_cookie` | browserless 登录 → 校验新 Cookie → 成功才写回；返回长度/账号尾号/设备数，失败带原因 |

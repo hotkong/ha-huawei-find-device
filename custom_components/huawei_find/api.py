@@ -454,6 +454,13 @@ def _parse_locate_info(
     if freshest is not None:
         reference = current_time if current_time is not None else time.time()
         result_age = max(0, int(reference - freshest))
+    # Absolute time of the freshest evidence (same basis as result_age); the
+    # tracker uses it to publish only fixes that move forward in time.
+    fix_time: str | None = (
+        datetime.fromtimestamp(freshest, timezone.utc).isoformat()
+        if freshest is not None
+        else None
+    )
     result_stale = exe_stale or (
         result_age is not None and result_age > LOCATE_STALE_SECONDS
     )
@@ -513,6 +520,7 @@ def _parse_locate_info(
         "result_stale": result_stale,
         "result_time": _timestamp_iso(execute_time),
         "result_age": result_age,
+        "fix_time": fix_time,
         "screen_locked": str(locate_info.get("isLockScreen")) == "1"
         if locate_info.get("isLockScreen") is not None
         else None,
