@@ -88,6 +88,6 @@ class TrackerPublishPolicyTests(unittest.TestCase):
         tracker = self._tracker(no_time)
         same = dict(no_time)
         self.assertFalse(tracker._apply_result(same))
-        moved = dict(no_time, latitude=18.35)
+        moved = dict(no_time, latitude=18.50)
         self.assertTrue(tracker._apply_result(moved))
-        self.assertAlmostEqual(tracker.latitude, 18.35)
+        self.assertAlmostEqual(tracker.latitude, 18.50)

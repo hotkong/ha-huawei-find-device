@@ -72,7 +72,7 @@ class EntityConstructionTests(unittest.TestCase):
         result = dict(RESULT)
         result.pop("address")
         entity = HuaweiLocationSensor(FakeRuntime({DEVICE["id"]: result}), DEVICE)
-        self.assertIn("18.2524", entity.native_value)
+        self.assertIn("18.252800", entity.native_value)
 
     def test_location_sensor_hides_coords_when_provider_configured(self):
         result = dict(RESULT)

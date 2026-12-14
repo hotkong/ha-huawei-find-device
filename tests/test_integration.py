@@ -17,17 +17,17 @@ from custom_components.huawei_find.api import (
 class CoordinateTests(unittest.TestCase):
     def test_gcj02_to_wgs84_known_pair(self):
         # GCJ-02 of the sample point -> the WGS-84 value Huawei reports.
-        lng, lat = gcj02_to_wgs84(109.5165728, 18.2509801)
+        lng, lat = gcj02_to_wgs84(109.5159843, 18.2510948)
         self.assertAlmostEqual(lat, 18.2528, places=4)
-        self.assertAlmostEqual(lng, 109.512, places=4)
+        self.assertAlmostEqual(lng, 109.5119, places=4)
 
     def test_out_of_china_is_untouched(self):
         self.assertEqual(gcj02_to_wgs84(2.3522, 48.8566), (2.3522, 48.8566))
 
     def test_bd09_to_gcj02_roundtrip_sanity(self):
-        lng, lat = bd09_to_gcj02(109.51, 18.2528)
-        self.assertTrue(119 < lng < 121)
-        self.assertTrue(30 < lat < 32)
+        lng, lat = bd09_to_gcj02(109.51, 18.25)
+        self.assertTrue(108 < lng < 110)
+        self.assertTrue(17 < lat < 19)
 
 
 class CookieTests(unittest.TestCase):
@@ -48,10 +48,10 @@ class LocateInfoTests(unittest.TestCase):
             "locateInfo": json.dumps(
                 {
                     "accuracy": 13.4,
-                    "latitude": 18.256988,
-                    "longitude": 109.523052,
-                    "latitude_WGS": 18.2528037,
-                    "longitude_WGS": 109.5119565,
+                    "latitude": 18.2600,
+                    "longitude": 109.5180,
+                    "latitude_WGS": 18.2528,
+                    "longitude_WGS": 109.5119,
                     "batteryStatus": json.dumps(
                         {"isCharging": "0", "percentage": "12"}
                     ),
@@ -64,8 +64,8 @@ class LocateInfoTests(unittest.TestCase):
         }
         parsed = _parse_locate_info(payload)
         self.assertIsNotNone(parsed)
-        self.assertAlmostEqual(parsed["latitude"], 18.2528037, places=5)
-        self.assertAlmostEqual(parsed["longitude"], 109.5119565, places=5)
+        self.assertAlmostEqual(parsed["latitude"], 18.2528, places=5)
+        self.assertAlmostEqual(parsed["longitude"], 109.5119, places=5)
         self.assertEqual(parsed["battery"], 12)
         self.assertFalse(parsed["battery_charging"])
         self.assertTrue(parsed["screen_locked"])
@@ -96,14 +96,14 @@ class LocateInfoTests(unittest.TestCase):
         # The top-level latitude/longitude of the API are BD-09.
         payload = {
             "locateInfo": json.dumps(
-                {"latitude": 18.256988, "longitude": 109.523052, "accuracy": 20}
+                {"latitude": 18.2600, "longitude": 109.5180, "accuracy": 20}
             )
         }
         parsed = _parse_locate_info(payload)
         self.assertIsNotNone(parsed)
         self.assertEqual(parsed["coordinate_system"], "bd09")
-        self.assertAlmostEqual(parsed["latitude"], 18.2528, places=3)
-        self.assertAlmostEqual(parsed["longitude"], 109.512, places=3)
+        self.assertAlmostEqual(parsed["latitude"], 18.2560, places=3)
+        self.assertAlmostEqual(parsed["longitude"], 109.5074, places=3)
 
     def test_missing_coordinates_returns_none(self):
         self.assertIsNone(_parse_locate_info({"locateInfo": "{}"}))
@@ -155,7 +155,7 @@ class MergeResultTests(unittest.TestCase):
         }
         merged = _merge_result(
             previous,
-            {"status": "ok", "latitude": 18.2529, "longitude": 109.512},
+            {"status": "ok", "latitude": 18.2529, "longitude": 109.5120},
         )
         self.assertEqual(merged["address"], "Somewhere")
         self.assertTrue(merged["address_stale"])
@@ -169,7 +169,7 @@ class MergeResultTests(unittest.TestCase):
         }
         merged = _merge_result(
             previous,
-            {"status": "ok", "latitude": 18.35, "longitude": 109.60},
+            {"status": "ok", "latitude": 18.31, "longitude": 109.60},
         )
         self.assertNotIn("address", merged)
         self.assertFalse(merged["address_stale"])
@@ -330,7 +330,7 @@ class StaleAddressMergeTests(unittest.TestCase):
             {
                 "status": "ok",
                 "latitude": 18.2529,
-                "longitude": 109.512,
+                "longitude": 109.5120,
                 "result_stale": True,
             },
         )

@@ -13,8 +13,8 @@ RESULT = {
     "status": "ok",
     "stale": False,
     "last_error": None,
-    "latitude": 18.2623886,
-    "longitude": 109.5077233,
+    "latitude": 18.2528,
+    "longitude": 109.5119,
     "accuracy": 16.6,
     "coordinate_system": "wgs84",
     "device_time": "2026-11-09T05:09:19+00:00",
@@ -76,8 +76,8 @@ class SanitizeTests(unittest.TestCase):
     def test_address_removed_and_coordinates_rounded(self):
         payload = diag.sanitize_result(RESULT)
         self.assertNotIn("address", payload)
-        self.assertEqual(payload["latitude"], 18.2529)
-        self.assertEqual(payload["longitude"], 109.5119)
+        self.assertEqual(payload["latitude"], 18.25)
+        self.assertEqual(payload["longitude"], 109.51)
         self.assertEqual(payload["battery"], 57)
         self.assertEqual(payload["batteries"]["left"]["percentage"], 57)
 
@@ -108,7 +108,7 @@ class DiagnosticsPayloadTests(unittest.IsolatedAsyncioTestCase):
             "ABCDEF123456",
         ):
             self.assertNotIn(secret, blob)
-        self.assertIn('"latitude": 18.2529', blob)
+        self.assertIn('"latitude": 18.25', blob)
         self.assertEqual(payload["session"]["cookie_length"], len(RAW_COOKIE))
         self.assertEqual(payload["devices"][0]["result"]["battery"], 57)
 

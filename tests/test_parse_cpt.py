@@ -28,8 +28,8 @@ def _earbud_payload():
         json.dumps(
             {
                 "accuracy": "16.6",
-                "latitude": 18.2665054,
-                "longitude": 109.5188577,
+                "latitude": 18.2599,
+                "longitude": 109.5185,
                 "sysType": "2",
                 "time": "1794200959231",
             }
@@ -37,8 +37,8 @@ def _earbud_payload():
         json.dumps(
             {
                 "accuracy": "16.6",
-                "latitude": 18.2623886,
-                "longitude": 109.5077233,
+                "latitude": 18.2528,
+                "longitude": 109.5119,
                 "sysType": "1",
                 "time": "1794200959231",
             }
@@ -75,27 +75,27 @@ class CptParseTests(unittest.TestCase):
     def test_prefers_wgs84_entry(self):
         payload = _payload(
             [
-                json.dumps({"latitude": 18.161487, "longitude": 109.507257, "sysType": "2", "accuracy": "17.2"}),
-                json.dumps({"latitude": 18.1575733, "longitude": 109.4960412, "sysType": "1", "accuracy": "17.2"}),
+                json.dumps({"latitude": 18.2600, "longitude": 109.5180, "sysType": "2", "accuracy": "17.2"}),
+                json.dumps({"latitude": 18.2528, "longitude": 109.5119, "sysType": "1", "accuracy": "17.2"}),
             ]
         )
         result = _parse_locate_info(payload)
         self.assertIsNotNone(result)
-        self.assertAlmostEqual(result["latitude"], 18.1575733, places=5)
-        self.assertAlmostEqual(result["longitude"], 109.4960412, places=5)
+        self.assertAlmostEqual(result["latitude"], 18.2528, places=5)
+        self.assertAlmostEqual(result["longitude"], 109.5119, places=5)
         self.assertEqual(result["coordinate_system"], "wgs84")
         self.assertEqual(result["battery"], 81)
         self.assertEqual(result["batteries"]["main"]["percentage"], 81)
 
     def test_converts_bd09_when_only_bd09(self):
         payload = _payload(
-            [json.dumps({"latitude": 18.161487, "longitude": 109.507257, "sysType": "2"})]
+            [json.dumps({"latitude": 18.2600, "longitude": 109.5180, "sysType": "2"})]
         )
         result = _parse_locate_info(payload)
         self.assertIsNotNone(result)
         self.assertEqual(result["coordinate_system"], "bd09")
-        self.assertAlmostEqual(result["latitude"], 18.1575733, places=3)
-        self.assertAlmostEqual(result["longitude"], 109.4960412, places=3)
+        self.assertAlmostEqual(result["latitude"], 18.2559729, places=3)
+        self.assertAlmostEqual(result["longitude"], 109.5073560, places=3)
 
     def test_empty_payload(self):
         self.assertIsNone(_parse_locate_info({"locateInfo": ""}))
@@ -170,8 +170,8 @@ class EarbudBatteryTests(unittest.TestCase):
                     "coordinateInfoList": [
                         json.dumps(
                             {
-                                "latitude": 18.1575733,
-                                "longitude": 109.4960412,
+                                "latitude": 18.2528,
+                                "longitude": 109.5119,
                                 "sysType": "1",
                                 "time": "1796990553699",
                             }
