@@ -242,6 +242,8 @@ Cookie 仍是主认证。会话失效时可选用 browserless 无头登录自动
 
 ### 已知限制
 
+- **手机必须开启定位功能**：华为手机的系统「位置信息」或「查找设备」定位开关关闭时，云端拿不到坐标，
+  集成会显示不可用/无坐标；请先在手机设置里打开定位服务及华为「查找设备」的定位权限；
 - 响铃支持本账号自己的手机/手表/手环，以及带 `bell` 能力的耳机（如 FreeBuds Lipstick）；家人共享的设备不支持；
 - 手表/手环也能定位，但需要设备在线；离线时查询会返回「设备不活跃」；
 - 返回的坐标可能是云端缓存，无法区分「刚刚上报」与「上次缓存」；
@@ -361,6 +363,9 @@ makes it more likely to lose the session (and require pasting a new cookie).
 
 ### Known limitations
 
+- **Location services must be enabled on the phone**: if the system location switch (or Huawei
+  "Find Device" location permission) is off, Huawei Cloud cannot obtain a fix and the integration
+  reports unavailable/no coordinates. Enable location services and permissions on the phone first;
 - Ringing only works for your own phones, watches, bands, Tags and `bell` earbuds, not for shared ones;
 - Watches/bands can be located too when online; offline ones report "device inactive";
 - Returned coordinates may come from Huawei's cache;
