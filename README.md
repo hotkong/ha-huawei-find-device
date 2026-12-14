@@ -54,7 +54,7 @@ integration reads everything from Huawei Cloud.
 - **不需要手机端 App**：设备上无需安装 Home Assistant Companion App，也不依赖任何手机端 HA 组件；`device_tracker` 和传感器由集成从华为云生成（设备需在华为云「查找设备」里可见、能联网）；
 - 一个「刷新全部设备信息」按钮 + 每台设备一个「刷新设备信息」按钮，自有设备和家人共享设备都支持；
 - 定位传感器显示地址；配置了地址源后不再显示经纬度，反查失败时显示「地址解析失败」，坐标仍保留在属性里；
-- 每台设备一个 GPS 追踪器，可绑定到 `person`，在原生地图显示；**只在拿到更新的定位时间时才发布**，适合与手机 App 的 tracker 同时绑定（轨迹更密，不会互相把对方顶回旧点）；
+- 每台设备一个 GPS 追踪器，可绑定到 `person`，在原生地图显示；
 - 电量、充电状态、上次定位状态各自独立成实体；
 - 自有手机额外提供网络名、网络类型（Wi-Fi/移动网络）和信号格数（Wi-Fi 0–4、移动网络 0–5）传感器；手机号不落库、不建实体；
 - 单次定位失败不会清空位置：沿用上次结果并标记为「过期」，HA 重启后也保留；
@@ -156,7 +156,7 @@ integration reads everything from Huawei Cloud.
 | `sensor.<device>_network_type` | 网络类型：Wi-Fi / 移动网络（仅自有手机） |
 | `sensor.<device>_network_signal` | 信号格数（Wi-Fi 0–4、移动网络 0–5；仅自有手机；属性含最大值与 stale） |
 | `sensor.<device>_last_locate_status` | 上次定位状态：成功 / 过期 / 未知（诊断类） |
-| `device_tracker.<device>` | GPS 追踪器，可绑定 `person`；仅在定位时间前进时更新（属性含 `fix_time`/`result_time`/`result_age`/`result_stale`） |
+| `device_tracker.<device>` | GPS 追踪器，可绑定 `person` |
 | 服务 `huawei_find.refresh` | 不传 `device_id` 时刷新全部设备；传 HA 设备 ID 只刷新该设备；等请求完成才返回 |
 | 服务 `huawei_find.set_cookie` | 直接更新会话 Cookie，无需操作界面（多账号时从账号下拉选择） |
 | 服务 `huawei_find.refresh_cookie` | browserless 登录 → 校验新 Cookie → 成功才写回；返回长度/账号尾号/设备数，失败带原因 |
@@ -246,7 +246,7 @@ Cookie 仍是主认证。会话失效时可选用 browserless 无头登录自动
   集成会显示不可用/无坐标；请先在手机设置里打开定位服务及华为「查找设备」的定位权限；
 - 响铃支持本账号自己的手机/手表/手环，以及带 `bell` 能力的耳机（如 FreeBuds Lipstick）；家人共享的设备不支持；
 - 手表/手环也能定位，但需要设备在线；离线时查询会返回「设备不活跃」；
-- 返回的坐标可能是云端缓存，无法区分「刚刚上报」与「上次缓存」；
+- 返回的坐标可能是云端缓存（例如设备离线时返回的上一次定位）；
 - 地址反查依赖第三方服务，偶发超时会沿用上次地址并标记为已过期；
 - 华为云会话失效后默认需手动更新 Cookie；配置了浏览器自动重登才可能自动恢复，遇到验证码/短信仍需人工。
 - 启用浏览器登录会把华为账号密码明文存进 HA 的 `.storage`，请自行评估风险。
@@ -368,7 +368,7 @@ makes it more likely to lose the session (and require pasting a new cookie).
   reports unavailable/no coordinates. Enable location services and permissions on the phone first;
 - Ringing only works for your own phones, watches, bands, Tags and `bell` earbuds, not for shared ones;
 - Watches/bands can be located too when online; offline ones report "device inactive";
-- Returned coordinates may come from Huawei's cache;
+- Returned coordinates may come from Huawei's cache (e.g. the last known fix while the device is offline);
 - Address lookup is best effort and falls back to the previous address;
 - Session lifetime is not fixed; without the optional browserless/account login you must paste
   a new cookie when it expires;
