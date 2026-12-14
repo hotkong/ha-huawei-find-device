@@ -54,7 +54,7 @@ integration reads everything from Huawei Cloud.
 - **不需要手机端 App**：设备上无需安装 Home Assistant Companion App，也不依赖任何手机端 HA 组件；`device_tracker` 和传感器由集成从华为云生成（设备需在华为云「查找设备」里可见、能联网）；
 - 一个「刷新全部设备信息」按钮 + 每台设备一个「刷新设备信息」按钮，自有设备和家人共享设备都支持；
 - 定位传感器显示地址；配置了地址源后不再显示经纬度，反查失败时显示「地址解析失败」，坐标仍保留在属性里；
-- 每台设备一个 GPS 追踪器，可绑定到 `person`，在原生地图显示；**只在拿到更新的定位时间时才发布**，适合与手机 App 的 tracker 同时绑定（轨迹更密，不会互相把对方顶回旧点）；
+- 每台设备一个 GPS 追踪器，可绑定到 `person`，在原生地图显示。追踪器**只在拿到比上次更新的定位时才发布**：刷新开始、刷新失败、云端回放旧结果都不会重写旧坐标。因此轨迹里的每个点都是「真实定位时间 + 对应坐标」，不会出现「旧位置配新时间」的假点，`last_updated` 也只随真正的定位前进。如果你还绑定了其他来源的 tracker（如手机 App），两边的新定位会轮流补充、轨迹更密，也不会互相把对方顶回旧点；
 - 电量、充电状态、上次定位状态各自独立成实体；
 - 自有手机额外提供网络名、网络类型（Wi-Fi/移动网络）和信号格数（Wi-Fi 0–4、移动网络 0–5）传感器；手机号不落库、不建实体；
 - 单次定位失败不会清空位置：沿用上次结果并标记为「过期」，HA 重启后也保留；
@@ -156,7 +156,7 @@ integration reads everything from Huawei Cloud.
 | `sensor.<device>_network_type` | 网络类型：Wi-Fi / 移动网络（仅自有手机） |
 | `sensor.<device>_network_signal` | 信号格数（Wi-Fi 0–4、移动网络 0–5；仅自有手机；属性含最大值与 stale） |
 | `sensor.<device>_last_locate_status` | 上次定位状态：成功 / 过期 / 未知（诊断类） |
-| `device_tracker.<device>` | GPS 追踪器，可绑定 `person`；仅在定位时间前进时更新（属性含 `fix_time`/`result_time`/`result_age`/`result_stale`） |
+| `device_tracker.<device>` | GPS 追踪器，可绑定 `person`；只在定位时间前进时更新（刷新开始/失败/旧结果回放不写），属性含 `fix_time`、`result_time`、`result_age`、`result_stale`、`located_at` |
 | 服务 `huawei_find.refresh` | 不传 `device_id` 时刷新全部设备；传 HA 设备 ID 只刷新该设备；等请求完成才返回 |
 | 服务 `huawei_find.set_cookie` | 直接更新会话 Cookie，无需操作界面（多账号时从账号下拉选择） |
 | 服务 `huawei_find.refresh_cookie` | browserless 登录 → 校验新 Cookie → 成功才写回；返回长度/账号尾号/设备数，失败带原因 |
@@ -164,6 +164,8 @@ integration reads everything from Huawei Cloud.
 「刷新全部设备信息」按钮的属性：设备数、启用中的设备数、正在刷新的设备、各设备最近状态、当前 Cookie 已使用天数、最近一次会话保活是否成功及时间、累计保活失败次数。
 
 定位传感器的属性：`latitude`、`longitude`、`accuracy`、`coordinate_system`、`address`、`address_stale`、`device_time`、`result_time`、`result_age`、`result_stale`、`located_at`、`last_attempt`、`status`、`last_error`。`result_age` 是云端结果距今的秒数，超过 1 小时或云端未确认本次完成时 `result_stale=true`；此时坐标仍保留（最后已知位置），但 `located_at` 不刷新、也不会用旧坐标改写地址。电池属性里的 `reported_at`/`stale` 用来判断电量是否为云端缓存的旧值（`exeResult` 非 `0` 或超过 6 小时）。
+
+追踪器的属性：`latitude`、`longitude`、`gps_accuracy`、`fix_time`（该定位的产生时间）、`result_time`、`result_age`、`result_stale`、`located_at`（最后一次拿到新鲜定位的接收时间）、`address`。`fix_time` 不前进时追踪器不会写状态，所以历史点不会因为刷新而重复出现，也不会把上一份坐标标成新时间。
 
 ### 配置项
 
@@ -246,7 +248,7 @@ Cookie 仍是主认证。会话失效时可选用 browserless 无头登录自动
   集成会显示不可用/无坐标；请先在手机设置里打开定位服务及华为「查找设备」的定位权限；
 - 响铃支持本账号自己的手机/手表/手环，以及带 `bell` 能力的耳机（如 FreeBuds Lipstick）；家人共享的设备不支持；
 - 手表/手环也能定位，但需要设备在线；离线时查询会返回「设备不活跃」；
-- 返回的坐标可能是云端缓存，无法区分「刚刚上报」与「上次缓存」；
+- 返回的坐标可能是云端缓存（例如设备离线时返回的上一次定位）；集成用 `result_age`/`result_stale` 标出它的年龄，追踪器也只在定位时间前进时发布，不会把旧坐标当成新点；
 - 地址反查依赖第三方服务，偶发超时会沿用上次地址并标记为已过期；
 - 华为云会话失效后默认需手动更新 Cookie；配置了浏览器自动重登才可能自动恢复，遇到验证码/短信仍需人工。
 - 启用浏览器登录会把华为账号密码明文存进 HA 的 `.storage`，请自行评估风险。
@@ -257,6 +259,7 @@ Cookie 仍是主认证。会话失效时可选用 browserless 无头登录自动
 - [x] 地址反查（自动降级：华为 → 高德 → OSM）
 - [x] 自动刷新间隔
 - [x] 失败保留最后坐标、跳过禁用设备
+- [x] 追踪器只发布前进的定位（历史点时间与坐标同源）
 - [x] 会话保活、失效提醒、提前提醒更新
 - [x] 响铃按钮（自有手机/手表/手环 + 带 `bell` 能力的耳机）
 - [x] 多账号支持
@@ -290,7 +293,7 @@ still works.
 - **No phone-side app required** — entities and the tracker come from Huawei Cloud; the Companion app is optional;
 - One "refresh all device info" button plus a per-device "refresh device info" button (own and shared devices);
 - Address sensor (coordinates only when no address source is configured);
-- GPS `device_tracker` per device, ready to attach to a `person`;
+- A GPS `device_tracker` per device, ready to attach to a `person`. It publishes **only when a fix is newer than the last one**: refresh start, failed refreshes and replayed results never rewrite the previous coordinates, so every history point pairs the real fix time with its coordinates and `last_updated` only advances on a real fix. If another GPS source is attached as well (e.g. the phone's companion-app tracker), both streams keep contributing without pulling each other back to an older point;
 - Separate battery, charging and last-locate-status entities; earbuds report left bud, right bud and charging case batteries separately, plus a lowest-battery aggregate;
 - Own phones also expose the network name (Wi-Fi SSID or mobile network), the network type and signal bars (Wi-Fi 0–4, mobile 0–5); the phone number is never stored;
 - The device page shows the model, firmware version and serial number reported by Huawei (the API has no MAC, so none is invented);
@@ -355,6 +358,8 @@ earbud battery sensors per component, `sensor.*_network*` (own phones only),
 `binary_sensor.*_charging` (phones only), `sensor.*_last_locate_status`, `device_tracker.*`,
 plus the `huawei_find.refresh`, `huawei_find.set_cookie` and `huawei_find.refresh_cookie` services.
 
+The tracker also exposes `fix_time` (when the fix was produced), `result_time`, `result_age`, `result_stale` and `located_at`; it is written only when `fix_time` moves forward, so refreshes never create duplicate points with an old position and a new timestamp.
+
 ### Recommended settings
 
 Set the auto refresh interval to **10–20 minutes, not more than 20**. The Huawei Cloud
@@ -368,7 +373,7 @@ makes it more likely to lose the session (and require pasting a new cookie).
   reports unavailable/no coordinates. Enable location services and permissions on the phone first;
 - Ringing only works for your own phones, watches, bands, Tags and `bell` earbuds, not for shared ones;
 - Watches/bands can be located too when online; offline ones report "device inactive";
-- Returned coordinates may come from Huawei's cache;
+- Returned coordinates may come from Huawei's cache (e.g. the last known fix while the device is offline); the integration marks their age with `result_age`/`result_stale`, and the tracker only publishes fixes that move forward in time;
 - Address lookup is best effort and falls back to the previous address;
 - Session lifetime is not fixed; without the optional browserless/account login you must paste
   a new cookie when it expires;
