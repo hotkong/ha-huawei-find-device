@@ -3,7 +3,11 @@
 import unittest
 from unittest.mock import MagicMock
 
-from custom_components.huawei_find.api import HuaweiFindClient, HuaweiFindError
+from custom_components.huawei_find.api import (
+    HuaweiFindClient,
+    HuaweiFindError,
+    cookie_login_id,
+)
 
 
 class FakeResponse:
@@ -41,3 +45,18 @@ class CookieAbsorbTests(unittest.TestCase):
         client = HuaweiFindClient("A=1")
         client._absorb_set_cookie(FakeResponse(["A="]))
         self.assertEqual(client._cookies["A"], "1")
+
+
+class LoginIdCookieTests(unittest.TestCase):
+    def test_login_id_is_read_case_insensitively(self):
+        self.assertEqual(
+            cookie_login_id("JSESSIONID=x; loginID=login-1; token=t"),
+            "login-1",
+        )
+        self.assertEqual(
+            cookie_login_id("JSESSIONID=x; loginId=login-2; token=t"),
+            "login-2",
+        )
+
+    def test_missing_login_id_is_empty(self):
+        self.assertEqual(cookie_login_id("JSESSIONID=x; token=t"), "")

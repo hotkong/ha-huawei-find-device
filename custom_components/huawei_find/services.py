@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
-from typing import Any
-import time
 from typing import Any
 
 from homeassistant.components import persistent_notification
@@ -18,6 +15,7 @@ from .api import (
     HuaweiFindAuthError,
     HuaweiFindClient,
     HuaweiFindError,
+    cookie_login_id,
     cookie_matches_entry,
     cookie_user_id,
 )
@@ -25,7 +23,7 @@ from .browser_login import (
     BrowserLoginError,
     async_browser_login,
 )
-from .const import CONF_AUTH_TIME, CONF_COOKIE, DOMAIN
+from .const import CONF_AUTH_TIME, CONF_COOKIE, CONF_LOGIN_ID, DOMAIN
 from .coordinator import async_refresh_device, enabled_device_ids
 from .helpers import abort_reauth_flows
 
@@ -54,14 +52,17 @@ async def async_handle_set_cookie(hass: HomeAssistant, call: ServiceCall) -> Non
             continue
         runtime.reauth_requested = False
         runtime.expiry_warned = False
-        hass.config_entries.async_update_entry(
-            runtime.entry,
-            data={
-                **runtime.entry.data,
-                CONF_COOKIE: cookie,
-                CONF_AUTH_TIME: dt_util.utcnow().isoformat(),
-            },
-        )
+        runtime.login_error = None
+        runtime.auth_generation = getattr(runtime, "auth_generation", 0) + 1
+        data = {
+            **runtime.entry.data,
+            CONF_COOKIE: cookie,
+            CONF_AUTH_TIME: dt_util.utcnow().isoformat(),
+        }
+        login_id = cookie_login_id(cookie)
+        if login_id:
+            data[CONF_LOGIN_ID] = login_id
+        hass.config_entries.async_update_entry(runtime.entry, data=data)
         persistent_notification.async_dismiss(
             hass, f"{DOMAIN}_reauth_{runtime.entry.entry_id}"
         )
@@ -140,9 +141,10 @@ async def async_handle_refresh_cookie(
     runtime = runtimes[0]
 
     if not (
-        runtime.browser_url
-        and runtime.browser_username
-        and runtime.browser_password
+        runtime.store_credentials
+        and runtime.browser_url
+        and runtime.account
+        and runtime.password
     ):
         raise HomeAssistantError(
             f"{runtime.entry.title}: browser login is not configured "
@@ -155,12 +157,11 @@ async def async_handle_refresh_cookie(
 
     update = bool(call.data.get("update", True))
     async with runtime.login_lock:
-        runtime.last_login_attempt = time.monotonic()
         try:
             cookie = await async_browser_login(
                 runtime.browser_url,
-                runtime.browser_username,
-                runtime.browser_password,
+                runtime.account,
+                runtime.password,
                 runtime.browser_token,
             )
         except BrowserLoginError as err:
@@ -214,15 +215,16 @@ async def async_handle_refresh_cookie(
             runtime.reauth_requested = False
             runtime.expiry_warned = False
             runtime.login_error = None
-            runtime.last_login_success = dt_util.utcnow()
-            hass.config_entries.async_update_entry(
-                runtime.entry,
-                data={
-                    **runtime.entry.data,
-                    CONF_COOKIE: cookie,
-                    CONF_AUTH_TIME: dt_util.utcnow().isoformat(),
-                },
-            )
+            runtime.auth_generation = getattr(runtime, "auth_generation", 0) + 1
+            data = {
+                **runtime.entry.data,
+                CONF_COOKIE: cookie,
+                CONF_AUTH_TIME: dt_util.utcnow().isoformat(),
+            }
+            login_id = cookie_login_id(cookie)
+            if login_id:
+                data[CONF_LOGIN_ID] = login_id
+            hass.config_entries.async_update_entry(runtime.entry, data=data)
             persistent_notification.async_dismiss(
                 hass, f"{DOMAIN}_reauth_{runtime.entry.entry_id}"
             )

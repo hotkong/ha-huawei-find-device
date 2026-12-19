@@ -37,24 +37,30 @@ def _runtime():
     return SimpleNamespace(
         entry=SimpleNamespace(
             entry_id="e1",
-            title="Huawei (5311)",
+            title="Huawei (1234)",
             options={"scan_interval": 15},
-            data={"cookie": RAW_COOKIE, "auth_time": "2026-11-20T06:00:00+00:00"},
+            data={
+                "cookie": RAW_COOKIE,
+                "auth_time": "2026-11-20T06:00:00+00:00",
+                "login_id": "login-secret",
+            },
             state="loaded",
         ),
         geocode_provider="auto",
         amap_key="amap-secret",
         browser_url="http://browser:3000",
         browser_token="browser-secret",
-        browser_username="13900000000",
-        browser_password="password-secret",
+        account="13900000000",
+        password="password-secret",
+        store_credentials=True,
         heartbeat_ok=True,
         heartbeat_failures=0,
         last_heartbeat=None,
         reauth_requested=False,
         expiry_warned=False,
         login_error="verification required",
-        last_login_success=None,
+        last_auto_login_success=None,
+        last_auto_login_method=None,
         devices={
             "ABCDEF123456": {
                 "id": "ABCDEF123456",
@@ -104,6 +110,7 @@ class DiagnosticsPayloadTests(unittest.IsolatedAsyncioTestCase):
             "browser-secret",
             "password-secret",
             "13900000000",
+            "login-secret",
             "某小区",
             "ABCDEF123456",
         ):

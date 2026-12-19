@@ -19,8 +19,14 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .api import HuaweiFindAuthError, HuaweiFindClient, HuaweiFindError
+from .api import (
+    HuaweiFindAuthError,
+    HuaweiFindClient,
+    HuaweiFindError,
+    cookie_login_id,
+)
 from .const import (
+    CONF_ACCOUNT,
     CONF_AMAP_KEY,
     CONF_BROWSER_TOKEN,
     CONF_BROWSER_URL,
@@ -29,8 +35,11 @@ from .const import (
     CONF_GEOCODE_PROVIDER,
     CONF_HW_PASSWORD,
     CONF_HW_USERNAME,
+    CONF_LOGIN_ID,
     CONF_SCAN_INTERVAL,
+    CONF_STORE_CREDENTIALS,
     DOMAIN,
+    ENTRY_TITLE,
     GEOCODE_AUTO,
     SERVICE_REFRESH_COOKIE,
     SERVICE_REFRESH,
@@ -54,6 +63,7 @@ from .helpers import (  # noqa: F401  (re-exported for platforms and tests)
     _interval_minutes,
     _make_cookie_listener,
     _notify_reauth,
+    build_account_device_info,
     build_device_info,
     device_identifiers,
     prune_removed_devices,
@@ -103,6 +113,94 @@ REFRESH_COOKIE_SCHEMA = vol.Schema(
 HEARTBEAT_INTERVAL = timedelta(minutes=5)
 
 
+def _schedule_initial_refreshes(
+    hass: HomeAssistant, runtime: HuaweiFindRuntime
+) -> None:
+    """Fetch devices that have no cached result yet (first add / newly added)."""
+    missing = [
+        device_id for device_id in runtime.devices if device_id not in runtime.results
+    ]
+    if not missing:
+        return
+    _LOGGER.info(
+        "Scheduling initial refresh for %d device(s) without cached results",
+        len(missing),
+    )
+    for device_id in missing:
+        task = hass.async_create_task(
+            async_refresh_device(hass, runtime, device_id)
+        )
+        runtime.tasks.add(task)
+        task.add_done_callback(runtime.tasks.discard)
+
+
+def _entry_title_for_migration(title: str) -> str:
+    """Replace the old integration-name prefix while keeping any suffix."""
+    legacy_title = "Huawei Cloud Find Device"
+    if title.startswith(legacy_title):
+        return f"{ENTRY_TITLE}{title[len(legacy_title):]}"
+    return title
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Upgrade entries created before the unified account login."""
+    if entry.version > 2:
+        _LOGGER.error(
+            "Cannot downgrade Huawei Cloud Find Device entry from version %s",
+            entry.version,
+        )
+        return False
+
+    if entry.version == 1:
+        options = dict(entry.options)
+        legacy_username = options.pop(CONF_HW_USERNAME, None)
+        if legacy_username and not options.get(CONF_ACCOUNT):
+            options[CONF_ACCOUNT] = str(legacy_username).strip()
+        had_browser_login = bool(
+            options.get(CONF_BROWSER_URL)
+            and options.get(CONF_ACCOUNT)
+            and options.get(CONF_HW_PASSWORD)
+        )
+        options[CONF_STORE_CREDENTIALS] = had_browser_login
+        if not had_browser_login:
+            # A v1 options flow could save a password without a browserless
+            # endpoint. Auto-login was not possible then, so do not keep the
+            # plain-text password after migrating.
+            options.pop(CONF_HW_PASSWORD, None)
+
+        data = dict(entry.data)
+        if not data.get(CONF_LOGIN_ID):
+            login_id = cookie_login_id(data.get(CONF_COOKIE, "") or "")
+            if login_id:
+                data[CONF_LOGIN_ID] = login_id
+
+        hass.config_entries.async_update_entry(
+            entry,
+            data=data,
+            options=options,
+            title=_entry_title_for_migration(entry.title),
+            version=2,
+        )
+        _LOGGER.info(
+            "Migrated Huawei Cloud Find Device entry %s to version 2",
+            entry.entry_id,
+        )
+
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Drop the per-entry result cache when the account entry is deleted."""
+    store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.results")
+    await store.async_remove()
+    persistent_notification.async_dismiss(
+        hass, f"{DOMAIN}_reauth_{entry.entry_id}"
+    )
+    persistent_notification.async_dismiss(
+        hass, f"{DOMAIN}_expiry_{entry.entry_id}"
+    )
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the config entry."""
     client = HuaweiFindClient(
@@ -115,8 +213,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except HuaweiFindAuthError as err:
         await client.async_close()
         has_fallback = bool(
-            entry.options.get(CONF_BROWSER_URL)
-            and entry.options.get(CONF_HW_USERNAME)
+            entry.options.get(CONF_STORE_CREDENTIALS)
+            and entry.options.get(CONF_ACCOUNT)
             and entry.options.get(CONF_HW_PASSWORD)
         )
         title, message = reauth_notice_text(hass, str(err), "", has_fallback)
@@ -172,8 +270,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         amap_key=options.get(CONF_AMAP_KEY, ""),
         browser_url=(options.get(CONF_BROWSER_URL) or "").strip(),
         browser_token=(options.get(CONF_BROWSER_TOKEN) or "").strip(),
-        browser_username=(options.get(CONF_HW_USERNAME) or "").strip(),
-        browser_password=(options.get(CONF_HW_PASSWORD) or "").strip(),
+        account=(options.get(CONF_ACCOUNT) or "").strip(),
+        password=(options.get(CONF_HW_PASSWORD) or "").strip(),
+        store_credentials=bool(options.get(CONF_STORE_CREDENTIALS, False)),
     )
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
 
@@ -210,6 +309,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _start_auto_refresh(
         hass, runtime, _interval_minutes(options.get(CONF_SCAN_INTERVAL))
     )
+    _schedule_initial_refreshes(hass, runtime)
 
     _LOGGER.info(
         "Huawei Cloud Find Device ready with %d device(s): %s",

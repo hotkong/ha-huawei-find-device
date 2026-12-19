@@ -1,14 +1,19 @@
 """Smoke tests: entity classes must construct without a running HA."""
 
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from custom_components.huawei_find import HuaweiFindRuntime
-from custom_components.huawei_find.binary_sensor import HuaweiChargingSensor
+from custom_components.huawei_find import HuaweiFindRuntime, build_account_device_info
+from custom_components.huawei_find.binary_sensor import (
+    HuaweiChargingSensor,
+    HuaweiHeartbeatSensor,
+)
 from custom_components.huawei_find.helpers import battery_components
 from custom_components.huawei_find.sensor import (
     HuaweiBatterySensor,
     HuaweiComponentBatterySensor,
+    HuaweiLastAutoLoginSensor,
     HuaweiLocationSensor,
     HuaweiNetworkSensor,
     HuaweiNetworkSignalSensor,
@@ -42,6 +47,13 @@ class FakeRuntime(HuaweiFindRuntime):
         self.refreshing = set()
         self.devices = {DEVICE["id"]: DEVICE}
         self.geocode_provider = geocode_provider
+        self.heartbeat_ok = None
+        self.heartbeat_failures = 0
+        self.last_heartbeat = None
+        self.last_auto_login_success = None
+        self.last_auto_login_method = None
+        self.login_error = None
+        self.reauth_requested = False
 
 
 RESULT = {
@@ -60,6 +72,46 @@ RESULT = {
 
 PHONE = {**DEVICE, "per_device_type": "0"}
 NETWORK_RESULT = dict(RESULT, network_name="tytcp_5G", network_type="wifi", network_signal=4, network_signal_max=4, network_stale=False)
+
+
+class AccountSensorTests(unittest.TestCase):
+    def test_account_device_has_a_translated_display_name(self):
+        info = build_account_device_info("entry-1")
+        self.assertEqual(info.name, "账号管理")
+        self.assertEqual(info.translation_key, "account")
+
+    def test_heartbeat_sensor_is_diagnostic_and_disabled_by_default(self):
+        runtime = FakeRuntime()
+        runtime.heartbeat_ok = True
+        runtime.heartbeat_failures = 2
+        runtime.last_heartbeat = datetime(2026, 12, 19, 1, 2, tzinfo=timezone.utc)
+        entity = HuaweiHeartbeatSensor(runtime)
+
+        self.assertTrue(entity.is_on)
+        self.assertFalse(entity.entity_registry_enabled_default)
+        self.assertEqual(
+            entity.extra_state_attributes["last_heartbeat"],
+            "2026-12-19T01:02:00+00:00",
+        )
+        self.assertEqual(entity.extra_state_attributes["heartbeat_failures"], 2)
+        self.assertTrue(entity.unique_id.endswith("_heartbeat"))
+
+    def test_last_auto_login_sensor_exposes_timestamp_and_method(self):
+        runtime = FakeRuntime()
+        runtime.last_auto_login_success = datetime(
+            2026, 12, 19, 1, 2, tzinfo=timezone.utc
+        )
+        runtime.last_auto_login_method = "browserless"
+        runtime.login_error = "last error"
+        runtime.reauth_requested = True
+        entity = HuaweiLastAutoLoginSensor(runtime)
+
+        self.assertEqual(entity.native_value, runtime.last_auto_login_success)
+        self.assertFalse(entity.entity_registry_enabled_default)
+        self.assertEqual(entity.extra_state_attributes["method"], "browserless")
+        self.assertEqual(entity.extra_state_attributes["last_login_error"], "last error")
+        self.assertTrue(entity.extra_state_attributes["reauth_requested"])
+        self.assertTrue(entity.unique_id.endswith("_last_auto_login"))
 
 
 class EntityConstructionTests(unittest.TestCase):

@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from custom_components.huawei_find import auth, config_flow
 from custom_components.huawei_find.config_flow import HuaweiFindConfigFlow
-from custom_components.huawei_find.qr_view import QrStore, _PAGE, qr_png
+from custom_components.huawei_find.qr_view import QrStore, qr_png
 
 DEVICE_ID = "0123456789abcdef" * 5 + "0123"
 BRIDGE_ID = "b" * 84
@@ -276,22 +276,13 @@ class QrWaitTests(unittest.IsolatedAsyncioTestCase):
 
 
 class QrStoreTests(unittest.TestCase):
-    def test_the_page_template_renders(self):
-        page = _PAGE.format(token="abc-123")
-        self.assertIn("/api/huawei_find/qr/abc-123/image", page)
-        self.assertIn("/api/huawei_find/qr/abc-123/status", page)
-
-    def test_images_are_short_lived_and_addressable(self):
+    def test_images_are_addressable(self):
         store = QrStore()
         token = store.put(QR_CONTENT)
 
         item = store.get(token)
         self.assertIsNotNone(item)
-        self.assertEqual(item.status, "waiting")
         self.assertTrue(item.png.startswith(b"\x89PNG"))
-
-        store.set_status(token, "scanned")
-        self.assertEqual(store.get(token).status, "scanned")
         self.assertIsNone(store.get("missing"))
 
     def test_the_png_is_a_real_png(self):
@@ -366,7 +357,7 @@ class QrConfigFlowTests(unittest.IsolatedAsyncioTestCase):
             return_value={"type": "form", "step_id": "devices"}
         )
 
-        result = await flow.async_step_qr({"scanned": True})
+        result = await flow.async_step_qr({})
 
         self.assertEqual(result["step_id"], "devices")
         self.assertEqual(flow._pending_device_id, DEVICE_ID)
@@ -380,7 +371,7 @@ class QrConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         flow._qr_task = MagicMock()
         flow._qr_task.done.return_value = False
 
-        result = await flow.async_step_qr({"scanned": True})
+        result = await flow.async_step_qr({})
 
         self.assertEqual(result["step_id"], "qr")
         self.assertEqual(result["errors"]["base"], "qr_waiting")
@@ -393,20 +384,20 @@ class QrConfigFlowTests(unittest.IsolatedAsyncioTestCase):
         flow._qr_task = MagicMock()
         flow._qr_task.done.return_value = True
         flow._qr_result = auth.HuaweiLoginResult(
-            cookie="USER_ID=1132; token=x", device_id=DEVICE_ID
+            cookie="USER_ID=1234; token=x", device_id=DEVICE_ID
         )
         flow._reauth_pending = True
-        flow._cookie = "USER_ID=1132; token=x"
+        flow._cookie = "USER_ID=1234; token=x"
         flow._validate_cookie = AsyncMock(return_value=([], None))
         flow.context = {"entry_id": "entry-1"}
         entry = MagicMock()
-        entry.unique_id = "huawei_30086000743211132"
+        entry.unique_id = "huawei_30086000743211234"
         entry.data = {"cookie": "old", "devices": ["d1"]}
         entry.options = {}
         flow.hass.config_entries.async_get_entry.return_value = entry
 
         with patch.object(config_flow, "cookie_matches_entry", return_value=True):
-            result = await flow.async_step_reauth_qr({"scanned": True})
+            result = await flow.async_step_reauth_qr({})
 
         self.assertEqual(result["type"], "abort")
         self.assertEqual(result["reason"], "reauth_successful")

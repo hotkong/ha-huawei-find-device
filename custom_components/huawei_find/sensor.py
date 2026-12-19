@@ -12,7 +12,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import HuaweiFindRuntime, build_device_info, signal_update
+from . import (
+    HuaweiFindRuntime,
+    build_account_device_info,
+    build_device_info,
+    signal_account,
+    signal_update,
+)
 from .const import (
     GEOCODE_NONE,
     ATTR_ACCURACY,
@@ -36,7 +42,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     runtime: HuaweiFindRuntime = hass.data[DOMAIN][entry.entry_id]
-    entities: list[SensorEntity] = []
+    entities: list[SensorEntity] = [HuaweiLastAutoLoginSensor(runtime)]
     for device in runtime.devices.values():
         entities.append(HuaweiLocationSensor(runtime, device))
         entities.append(HuaweiBatterySensor(runtime, device))
@@ -55,6 +61,49 @@ async def async_setup_entry(
                 )
             )
     async_add_entities(entities)
+
+
+class HuaweiLastAutoLoginSensor(SensorEntity):
+    """Timestamp of the last successful automatic re-login."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "last_auto_login"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_native_value: datetime | None = None
+
+    def __init__(self, runtime: HuaweiFindRuntime) -> None:
+        self._runtime = runtime
+        self._attr_unique_id = f"{DOMAIN}_{runtime.entry.entry_id}_last_auto_login"
+        self._attr_native_value = runtime.last_auto_login_success
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return build_account_device_info(self._runtime.entry.entry_id)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {
+            "method": self._runtime.last_auto_login_method,
+            "last_login_error": self._runtime.login_error,
+            "reauth_requested": self._runtime.reauth_requested,
+        }
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                signal_account(self._runtime.entry.entry_id),
+                self._handle_account_update,
+            )
+        )
+
+    @callback
+    def _handle_account_update(self) -> None:
+        self._attr_native_value = self._runtime.last_auto_login_success
+        self.async_write_ha_state()
 
 
 class HuaweiLocationSensor(SensorEntity):

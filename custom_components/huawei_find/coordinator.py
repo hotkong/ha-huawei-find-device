@@ -236,12 +236,15 @@ async def async_refresh_device(
                 hass, signal_update(runtime.entry.entry_id, device_id)
             )
             async_dispatcher_send(hass, signal_account(runtime.entry.entry_id))
+            generation = getattr(runtime, "auth_generation", 0)
             try:
                 async with runtime.semaphore:
                     result = await _async_locate_with_retry(runtime, device)
             except HuaweiFindAuthError as err:
                 _LOGGER.warning("Huawei Cloud session expired: %s", err)
-                outcome = await async_try_auto_login(hass, runtime, str(err))
+                outcome = await async_try_auto_login(
+                    hass, runtime, str(err), generation=generation
+                )
                 if outcome == RECOVERED:
                     try:
                         async with runtime.semaphore:
@@ -332,6 +335,7 @@ async def async_ring_device(
         return {"ok": False, "error": f"Please wait {wait}s before ringing again"}
 
     auth_retried = False
+    generation = getattr(runtime, "auth_generation", 0)
     for attempt in range(RING_RETRIES + 1):
         try:
             await runtime.client.async_ring(device)
@@ -339,7 +343,9 @@ async def async_ring_device(
         except HuaweiFindAuthError as err:
             if not auth_retried:
                 auth_retried = True
-                outcome = await async_try_auto_login(hass, runtime, str(err))
+                outcome = await async_try_auto_login(
+                    hass, runtime, str(err), generation=generation
+                )
                 if outcome == RECOVERED:
                     try:
                         await runtime.client.async_ring(device)
@@ -357,7 +363,7 @@ async def async_ring_device(
                 elif outcome == SKIPPED:
                     return {
                         "ok": False,
-                        "error": "another browser login is in progress; try again shortly",
+                        "error": "automatic login is skipped (already running or re-authentication is required)",
                     }
             _notify_reauth(hass, runtime, str(err))
             runtime.ring_errors[device_id] = f"auth: {err}"
@@ -401,10 +407,13 @@ async def async_stop_ring_device(
             "ok": False,
             "error": "Phones have no remote stop; watches/bands, Tags and bell-capable earbuds do",
         }
+    generation = getattr(runtime, "auth_generation", 0)
     try:
         await runtime.client.async_stop_ring(device)
     except HuaweiFindAuthError as err:
-        outcome = await async_try_auto_login(hass, runtime, str(err))
+        outcome = await async_try_auto_login(
+            hass, runtime, str(err), generation=generation
+        )
         if outcome == RECOVERED:
             try:
                 await runtime.client.async_stop_ring(device)

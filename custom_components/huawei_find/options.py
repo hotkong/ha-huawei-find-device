@@ -13,16 +13,16 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .api import HuaweiFindAuthError, HuaweiFindError
-from .auto_login import RECOVERED, SKIPPED, async_try_auto_login
 from .const import (
+    CONF_ACCOUNT,
     CONF_AMAP_KEY,
     CONF_BROWSER_TOKEN,
     CONF_BROWSER_URL,
     CONF_HW_PASSWORD,
-    CONF_HW_USERNAME,
     CONF_AUTH_TIME,
     CONF_GEOCODE_PROVIDER,
     CONF_SCAN_INTERVAL,
+    CONF_STORE_CREDENTIALS,
     DOMAIN,
     EXPIRY_WARNING_DAYS,
     GEOCODE_AUTO,
@@ -31,7 +31,6 @@ from .coordinator import _async_refresh_addresses, _start_auto_refresh
 from .helpers import (
     HuaweiFindRuntime,
     _interval_minutes,
-    _notify_reauth,
     signal_account,
 )
 
@@ -84,21 +83,13 @@ async def _async_heartbeat(hass: HomeAssistant, runtime: HuaweiFindRuntime) -> N
         runtime.heartbeat_failures += 1
         runtime.heartbeat_ok = False
         _LOGGER.error("Heartbeat: session expired: %s", err)
-        outcome = await async_try_auto_login(hass, runtime, str(err))
-        if outcome == RECOVERED:
-            runtime.heartbeat_failures = 0
-            runtime.heartbeat_ok = True
-            _LOGGER.info("Heartbeat recovered via automatic login")
-        elif outcome == SKIPPED:
-            _LOGGER.info("Heartbeat: automatic login deferred (busy or cooling down)")
-        else:
-            _notify_reauth(hass, runtime, str(err))
     except HuaweiFindError as err:
         runtime.heartbeat_failures += 1
         runtime.heartbeat_ok = False
         _LOGGER.warning("Heartbeat failed: %s", err)
     else:
         runtime.heartbeat_ok = True
+        runtime.heartbeat_failures = 0
         # A successful heartbeat proves the session recovered (for example after
         # a transient 401), so allow periodic refreshes to run again.
         runtime.reauth_requested = False
@@ -130,12 +121,31 @@ def apply_options(
 
     previous_provider = runtime.geocode_provider
     previous_key = runtime.amap_key
+    previous_credentials = (
+        runtime.store_credentials,
+        runtime.account,
+        runtime.password,
+        runtime.browser_url,
+        runtime.browser_token,
+    )
     runtime.geocode_provider = options.get(CONF_GEOCODE_PROVIDER, GEOCODE_AUTO)
     runtime.amap_key = options.get(CONF_AMAP_KEY, "")
     runtime.browser_url = (options.get(CONF_BROWSER_URL) or "").strip()
     runtime.browser_token = (options.get(CONF_BROWSER_TOKEN) or "").strip()
-    runtime.browser_username = (options.get(CONF_HW_USERNAME) or "").strip()
-    runtime.browser_password = (options.get(CONF_HW_PASSWORD) or "").strip()
+    runtime.account = (options.get(CONF_ACCOUNT) or "").strip()
+    runtime.password = (options.get(CONF_HW_PASSWORD) or "").strip()
+    runtime.store_credentials = bool(options.get(CONF_STORE_CREDENTIALS, False))
+    if (
+        runtime.store_credentials,
+        runtime.account,
+        runtime.password,
+        runtime.browser_url,
+        runtime.browser_token,
+    ) != previous_credentials:
+        # New credentials (or a different engine) should get a fresh start:
+        # an earlier failure was for the old configuration.
+        runtime.reauth_requested = False
+        runtime.login_error = None
 
     if (
         runtime.geocode_provider != previous_provider

@@ -8,7 +8,7 @@ The web portal (cloud.huawei.com/webFindPhone.html) uses these endpoints:
 
 Authentication is the browser session cookie (must contain CSRFToken and
 USER_ID). No browser or account password is needed by default; the optional
-browserless fallback is only used when the user configures it.
+account login (native or browserless) is only used when the user configures it.
 """
 
 
@@ -95,6 +95,17 @@ def cookie_is_usable(raw: str) -> bool:
 def cookie_user_id(raw: str) -> str:
     """USER_ID (or alias) embedded in a cookie header, empty when absent."""
     return _cookie_value(parse_cookie(raw), ("USER_ID", "userId", "uid"))
+
+
+def cookie_login_id(raw: str) -> str:
+    """The Huawei login id the current portal session was opened for.
+
+    The portal only settles a session with a ``loginID`` cookie, and the
+    find-device endpoints authenticate with it, so every working cookie
+    carries the id chosen at login. Keeping it lets an automatic sign-in
+    skip the "which Huawei ID?" question on a multi-ID phone number.
+    """
+    return _cookie_value(parse_cookie(raw), ("loginID", "loginId"))
 
 
 def cookie_matches_entry(cookie: str, unique_id: str | None) -> bool:

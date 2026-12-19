@@ -36,6 +36,7 @@ from .api import (
     HuaweiFindAuthError,
     HuaweiFindClient,
     HuaweiFindError,
+    cookie_login_id,
     cookie_matches_entry,
 )
 from .browser_login import BrowserLoginError, async_browser_login
@@ -49,13 +50,14 @@ from .const import (
     CONF_DEVICE_ID_BRIDGE,
     CONF_LOGIN_ID,
     CONF_HW_PASSWORD,
-    CONF_HW_USERNAME,
     CONF_COOKIE,
     CONF_DEVICES,
     CONF_GEOCODE_PROVIDER,
     CONF_SCAN_INTERVAL,
+    CONF_STORE_CREDENTIALS,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    ENTRY_TITLE,
     GEOCODE_AMAP,
     GEOCODE_AUTO,
     GEOCODE_HUAWEI,
@@ -67,7 +69,7 @@ from .qr_view import register_qr_views
 
 _LOGGER = logging.getLogger(__name__)
 
-ENTRY_TITLE = "Huawei Cloud Find Device"
+ADVANCED_OPTIONS = "advanced_options"
 
 
 def _scan_interval_value(value: Any) -> int:
@@ -84,46 +86,6 @@ COOKIE_SELECTOR = TextSelector(
     TextSelectorConfig(type=TextSelectorType.TEXT, multiline=True)
 )
 STEP_USER_SCHEMA = vol.Schema({vol.Required(CONF_COOKIE): COOKIE_SELECTOR})
-BROWSER_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_BROWSER_URL): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.TEXT)
-        ),
-        vol.Optional(CONF_BROWSER_TOKEN, default=""): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.PASSWORD)
-        ),
-        vol.Required(CONF_HW_USERNAME): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.TEXT)
-        ),
-        vol.Required(CONF_HW_PASSWORD): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.PASSWORD)
-        ),
-        vol.Optional("store_credentials", default=False): BooleanSelector(
-            BooleanSelectorConfig()
-        ),
-    }
-)
-PREVIEW_SCHEMA = vol.Schema({vol.Required(CONF_COOKIE): COOKIE_SELECTOR})
-QR_SCHEMA = vol.Schema(
-    {
-        vol.Required("scanned", default=True): BooleanSelector(
-            BooleanSelectorConfig()
-        ),
-    }
-)
-ACCOUNT_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_ACCOUNT): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.TEXT)
-        ),
-        vol.Required(CONF_HW_PASSWORD): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.PASSWORD)
-        ),
-        vol.Optional(CONF_LOGIN_ID, default=""): TextSelector(
-            TextSelectorConfig(type=TextSelectorType.TEXT)
-        ),
-    }
-)
 
 
 def _is_chinese(hass: HomeAssistant) -> bool:
@@ -148,29 +110,35 @@ def _account_tail(entry: ConfigEntry | None) -> str:
 class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add a Huawei Cloud Find Device entry or re-authorize it."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         self._cookie = ""
         self._devices: list[dict[str, Any]] = []
         self._user_id = ""
-        self._browser_input: dict[str, Any] = {}
-        self._login_task: Any = None
-        self._login_cookie: str | None = None
-        self._login_error: str | None = None
-        self._preview_step = "cookie_preview"
         self._device_id: str | None = None
         self._bridge_device_id: str | None = None
         self._accounts: list[str] = []
         self._pending_account = ""
         self._pending_password = ""
+        self._pending_login_id = ""
         self._pending_device_id: str | None = None
         self._pending_bridge_device_id: str | None = None
+        self._login_account = ""
+        self._login_password = ""
+        self._login_store = False
+        self._login_browser_url = ""
+        self._login_browser_token = ""
+        self._login_error_key: str | None = None
+        self._login_error_detail = ""
+        self._login_task: Any = None
+        self._login_choice_required = False
+        self._credentials_submitted = False
+        self._account_step_id = "account"
         self._qr_challenge: auth.HuaweiQrChallenge | None = None
         self._qr_task: Any = None
         self._qr_result: auth.HuaweiLoginResult | None = None
         self._qr_error: str | None = None
-        self._qr_store: Any = None
         self._qr_token = ""
         self._reauth_pending = False
 
@@ -204,6 +172,9 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             return None, "no_devices"
         self._cookie = cookie
         self._devices = devices
+        login_id = cookie_login_id(cookie)
+        if login_id:
+            self._pending_login_id = login_id
         return devices, None
 
     async def _async_set_unique_id(self) -> None:
@@ -211,78 +182,305 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(f"huawei_{self._user_id}")
             self._abort_if_unique_id_configured()
 
-    async def _async_account_step(
+    def _clear_pending_identity(self) -> None:
+        """Drop identity fields that belonged to an abandoned login attempt."""
+        self._pending_device_id = None
+        self._pending_bridge_device_id = None
+        self._pending_login_id = ""
+
+    def _clear_account_login_options(self) -> None:
+        """The account flow's options must not follow a QR/paste sign-in."""
+        self._credentials_submitted = False
+        self._login_store = False
+        self._login_browser_url = ""
+        self._login_browser_token = ""
+        self._login_account = ""
+        self._login_password = ""
+        self._pending_account = ""
+        self._pending_password = ""
+        self._login_task = None
+        self._login_error_key = None
+        self._login_error_detail = ""
+        self._login_choice_required = False
+
+    @staticmethod
+    def _native_error_key(err: Exception) -> str:
+        if isinstance(err, auth.HuaweiLoginThrottled):
+            return "rate_limited"
+        if isinstance(err, auth.HuaweiLoginCodeRequired):
+            return "verification_required"
+        if isinstance(err, auth.HuaweiLoginSessionError):
+            return "login_session_failed"
+        if isinstance(err, (auth.HuaweiLoginDeviceError, ValueError)):
+            return "device_identity_error"
+        if isinstance(err, auth.HuaweiLoginAuthError):
+            return "invalid_credentials"
+        return "cannot_connect"
+
+    async def _async_accept_native_result(
+        self, result: auth.HuaweiLoginResult
+    ) -> str | None:
+        """Validate a native login result and keep its identity for later."""
+        self._pending_device_id = result.device_id
+        self._pending_bridge_device_id = result.bridge_device_id
+        # Reuse a repaired/new device identity if the cookie check below fails
+        # and the user tries again; otherwise Huawei would register yet another
+        # device for the same installation.
+        if result.device_id:
+            self._device_id = result.device_id
+        if result.bridge_device_id:
+            self._bridge_device_id = result.bridge_device_id
+        if result.login_id:
+            self._pending_login_id = result.login_id
+        _, error = await self._validate_cookie(result.cookie)
+        return error
+
+    async def _async_account_form(
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
-        """Sign in with a Huawei account and password (no browser involved)."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            account = (user_input.get(CONF_ACCOUNT) or "").strip()
-            password = user_input.get(CONF_HW_PASSWORD) or ""
-            login_id = (user_input.get(CONF_LOGIN_ID) or "").strip() or None
-            self._reauth_pending = step_id.startswith("reauth")
-            try:
-                result = await auth.async_login(
-                    account,
-                    password,
-                    login_id=login_id,
-                    device_id=self._device_id,
-                    bridge_device_id=self._bridge_device_id,
-                )
-            except auth.HuaweiLoginThrottled:
-                # Local cooldown, or Huawei's own risk control. Either way the
-                # account needs a pause, not another attempt.
-                errors["base"] = "rate_limited"
-            except auth.HuaweiLoginAccountChoice as err:
-                self._accounts = list(err.accounts)
-                if err.device_id:
-                    self._device_id = err.device_id
-                if err.bridge_device_id:
-                    self._bridge_device_id = err.bridge_device_id
-                self._pending_account = account
-                self._pending_password = password
-                return await self.async_step_account_choice()
-            except auth.HuaweiLoginCodeRequired:
-                errors["base"] = "verification_required"
-            except auth.HuaweiLoginSessionError:
-                errors["base"] = "login_session_failed"
-            except (auth.HuaweiLoginDeviceError, ValueError):
-                errors["base"] = "device_identity_error"
-            except auth.HuaweiLoginAuthError:
-                errors["base"] = "invalid_auth"
-            except auth.HuaweiLoginError as err:
-                _LOGGER.warning("Huawei account sign-in failed: %s", err)
-                errors["base"] = "cannot_connect"
-            else:
-                self._pending_password = ""
-                self._pending_device_id = result.device_id
-                self._pending_bridge_device_id = result.bridge_device_id
-                # Keep the repaired/new identity in the flow state too: if the
-                # cookie validation below fails and the user retries, reusing it
-                # avoids registering yet another login device.
-                if result.device_id:
-                    self._device_id = result.device_id
-                if result.bridge_device_id:
-                    self._bridge_device_id = result.bridge_device_id
-                _, error = await self._validate_cookie(result.cookie)
-                if error:
-                    errors["base"] = error
-                elif self._reauth_pending:
-                    return self._finish_reauth()
-                else:
-                    await self._async_set_unique_id()
-                    return await self.async_step_devices()
-
-        return self.async_show_form(
-            step_id=step_id, data_schema=ACCOUNT_SCHEMA, errors=errors
+        """Collect the account credentials and optional login enhancements."""
+        self._account_step_id = step_id
+        if user_input is None:
+            return self._account_form({})
+        account = (user_input.get(CONF_ACCOUNT) or "").strip()
+        password = user_input.get(CONF_HW_PASSWORD) or ""
+        advanced = user_input.get(ADVANCED_OPTIONS)
+        if not isinstance(advanced, dict):
+            advanced = {}
+        defaults = self._login_options_defaults()
+        store_credentials = bool(
+            advanced.get(
+                CONF_STORE_CREDENTIALS, defaults[CONF_STORE_CREDENTIALS]
+            )
         )
+        browser_url = (
+            advanced.get(CONF_BROWSER_URL, defaults[CONF_BROWSER_URL]) or ""
+        ).strip()
+        browser_token = (
+            advanced.get(CONF_BROWSER_TOKEN, defaults[CONF_BROWSER_TOKEN]) or ""
+        ).strip()
+        login_id = advanced.get(CONF_LOGIN_ID, self._pending_login_id)
+        login_id = str(login_id or "").strip()
+        self._clear_pending_identity()
+        self._pending_account = account
+        self._pending_password = password
+        self._pending_login_id = login_id
+        self._login_account = account
+        self._login_password = password
+        self._login_store = store_credentials
+        self._login_browser_url = browser_url
+        self._login_browser_token = browser_token
+        self._credentials_submitted = True
+        self._login_task = None
+        self._login_error_key = None
+        self._login_error_detail = ""
+        self._login_choice_required = False
+        if self._login_browser_url:
+            self._login_task = self.hass.async_create_task(
+                self._async_login_attempt()
+            )
+            return self.async_show_progress(
+                step_id=step_id,
+                progress_action="login",
+                progress_task=self._login_task,
+            )
+        await self._async_login_attempt()
+        if self._login_choice_required:
+            return await self.async_step_account_choice()
+        if self._login_error_key:
+            return self._account_form({"base": self._login_error_key})
+        return await self._async_complete_login()
+
+    def _account_schema(self) -> vol.Schema:
+        defaults = self._login_options_defaults()
+        return vol.Schema(
+            {
+                vol.Required(
+                    CONF_ACCOUNT, default=self._pending_account
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                vol.Required(
+                    CONF_HW_PASSWORD, default=self._login_password
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                vol.Optional(ADVANCED_OPTIONS): section(
+                    vol.Schema(
+                        {
+                            vol.Optional(
+                                CONF_STORE_CREDENTIALS,
+                                default=defaults[CONF_STORE_CREDENTIALS],
+                            ): BooleanSelector(BooleanSelectorConfig()),
+                            vol.Optional(
+                                CONF_BROWSER_URL,
+                                default=defaults[CONF_BROWSER_URL],
+                            ): TextSelector(
+                                TextSelectorConfig(type=TextSelectorType.TEXT)
+                            ),
+                            vol.Optional(
+                                CONF_BROWSER_TOKEN,
+                                default=defaults[CONF_BROWSER_TOKEN],
+                            ): TextSelector(
+                                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                            ),
+                            vol.Optional(
+                                CONF_LOGIN_ID, default=self._pending_login_id
+                            ): TextSelector(
+                                TextSelectorConfig(type=TextSelectorType.TEXT)
+                            ),
+                        }
+                    ),
+                    {"collapsed": True},
+                ),
+            }
+        )
+
+    def _account_form(self, errors: dict[str, str]) -> ConfigFlowResult:
+        detail = self._login_error_detail.strip()
+        return self.async_show_form(
+            step_id=self._account_step_id,
+            data_schema=self._account_schema(),
+            errors=errors,
+            description_placeholders={
+                "error": _browser_error_note(self.hass, detail[:250]) if detail else ""
+            },
+        )
+
+    def _login_options_defaults(self) -> dict[str, Any]:
+        if self._credentials_submitted:
+            return {
+                CONF_STORE_CREDENTIALS: self._login_store,
+                CONF_BROWSER_URL: self._login_browser_url,
+                CONF_BROWSER_TOKEN: self._login_browser_token,
+            }
+        entry = self._reauth_entry()
+        options = entry.options if entry else {}
+        return {
+            CONF_STORE_CREDENTIALS: bool(options.get(CONF_STORE_CREDENTIALS, False)),
+            CONF_BROWSER_URL: str(options.get(CONF_BROWSER_URL) or ""),
+            CONF_BROWSER_TOKEN: str(options.get(CONF_BROWSER_TOKEN) or ""),
+        }
+
+    async def _async_login_attempt(self) -> None:
+        """Try browserless first when configured, then the native sign-in."""
+        self._login_error_key = None
+        self._login_error_detail = ""
+        self._login_choice_required = False
+        browser_error = ""
+        if self._login_browser_url:
+            try:
+                cookie = await async_browser_login(
+                    self._login_browser_url,
+                    self._login_account,
+                    self._login_password,
+                    self._login_browser_token,
+                )
+            except BrowserLoginError as err:
+                browser_error = str(err)
+                if not err.fallback:
+                    self._login_error_key = "browser_login_failed"
+                    self._login_error_detail = browser_error
+                    return
+            except Exception as err:  # noqa: BLE001 - show any failure in the form
+                self._login_error_key = "browser_login_failed"
+                self._login_error_detail = f"unexpected error: {err}"
+                return
+            else:
+                _, error = await self._validate_cookie(cookie)
+                if error:
+                    self._login_error_key = error
+                return
+
+        try:
+            result = await auth.async_login(
+                self._login_account,
+                self._login_password,
+                login_id=self._pending_login_id or None,
+                device_id=self._device_id,
+                bridge_device_id=self._bridge_device_id,
+            )
+        except auth.HuaweiLoginAccountChoice as err:
+            self._accounts = list(err.accounts)
+            if err.device_id:
+                self._device_id = err.device_id
+            if err.bridge_device_id:
+                self._bridge_device_id = err.bridge_device_id
+            self._login_choice_required = True
+            return
+        except (auth.HuaweiLoginError, ValueError) as err:
+            self._login_error_key = self._native_error_key(err)
+            detail = str(err)
+            if browser_error:
+                detail = f"browserless: {browser_error}; native: {detail}"
+            self._login_error_detail = detail
+            if not isinstance(err, auth.HuaweiLoginThrottled):
+                _LOGGER.warning("Huawei account sign-in failed: %s", err)
+            return
+
+        error = await self._async_accept_native_result(result)
+        if error:
+            self._login_error_key = error
+            if browser_error:
+                self._login_error_detail = f"browserless: {browser_error}"
+
+    async def _async_complete_login(self) -> ConfigFlowResult:
+        """Route a validated sign-in to setup or to the reauth finish."""
+        self._pending_password = ""
+        if self._reauth_pending:
+            return self._finish_reauth()
+        await self._async_set_unique_id()
+        return await self.async_step_devices()
+
+    def _credential_options(self) -> dict[str, Any]:
+        """Options to persist for the account login page.
+
+        A one-off browserless sign-in stays out of the entry: only the save
+        switch makes the account, password and browserless endpoint durable.
+        Turning the switch off explicitly removes the stored password.
+        """
+        if not self._credentials_submitted:
+            return {}
+        if not self._login_store:
+            return {CONF_STORE_CREDENTIALS: False}
+        return {
+            CONF_STORE_CREDENTIALS: True,
+            CONF_ACCOUNT: self._login_account,
+            CONF_HW_PASSWORD: self._login_password,
+            CONF_BROWSER_URL: self._login_browser_url,
+            CONF_BROWSER_TOKEN: self._login_browser_token,
+        }
+
+    def _handle_login_progress(self, step_id: str) -> ConfigFlowResult | None:
+        """Keep showing the browserless progress screen until its task ends."""
+        if self._login_task is None:
+            return None
+        if not self._login_task.done():
+            return self.async_show_progress(
+                step_id=step_id,
+                progress_action="login",
+                progress_task=self._login_task,
+            )
+        self._login_task = None
+        if self._login_choice_required:
+            return self.async_show_progress_done(next_step_id="account_choice")
+        if self._login_error_key:
+            return self._account_form({"base": self._login_error_key})
+        return self.async_show_progress_done(next_step_id="login_finish")
+
+    async def async_step_login_finish(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if not self._cookie:
+            return await self._back_to_menu()
+        return await self._async_complete_login()
 
     async def async_step_account(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        progress = self._handle_login_progress("account")
+        if progress is not None:
+            return progress
         if user_input is None and self._is_redraw("account"):
             return await self._back_to_menu()
-        return await self._async_account_step("account", user_input)
+        self._reauth_pending = False
+        return await self._async_account_form("account", user_input)
 
     async def async_step_account_choice(
         self, user_input: dict[str, Any] | None = None
@@ -292,6 +490,7 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self._back_to_menu()
         errors: dict[str, str] = {}
         if user_input is not None:
+            self._login_choice_required = False
             try:
                 result = await auth.async_login(
                     self._pending_account,
@@ -317,29 +516,16 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             except (auth.HuaweiLoginDeviceError, ValueError):
                 errors["base"] = "device_identity_error"
             except auth.HuaweiLoginAuthError:
-                errors["base"] = "invalid_auth"
+                errors["base"] = "invalid_credentials"
             except auth.HuaweiLoginError as err:
                 _LOGGER.warning("Huawei account sign-in failed: %s", err)
                 errors["base"] = "cannot_connect"
             else:
-                self._pending_password = ""
-                self._pending_device_id = result.device_id
-                self._pending_bridge_device_id = result.bridge_device_id
-                # Keep the repaired/new identity in the flow state too: if the
-                # cookie validation below fails and the user retries, reusing it
-                # avoids registering yet another login device.
-                if result.device_id:
-                    self._device_id = result.device_id
-                if result.bridge_device_id:
-                    self._bridge_device_id = result.bridge_device_id
-                _, error = await self._validate_cookie(result.cookie)
+                error = await self._async_accept_native_result(result)
                 if error:
                     errors["base"] = error
-                elif self._reauth_pending:
-                    return self._finish_reauth()
                 else:
-                    await self._async_set_unique_id()
-                    return await self.async_step_devices()
+                    return await self._async_complete_login()
 
         return self.async_show_form(
             step_id="account_choice",
@@ -424,12 +610,11 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             return self._qr_form(step_id, errors)
 
         self._qr_challenge = challenge
-        self._qr_store = store
         self._qr_token = token
         self._qr_result = None
         self._qr_error = None
         self._qr_task = self.hass.async_create_task(
-            self._async_qr_wait(store, challenge, token)
+            self._async_qr_wait(challenge, token)
         )
         if challenge.device_id:
             self._device_id = challenge.device_id
@@ -437,35 +622,28 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_qr_wait(
         self,
-        store: Any,
         challenge: auth.HuaweiQrChallenge,
         token: str,
     ) -> None:
         """Poll in the background while the flow dialog shows the code."""
-        def on_status(status: str) -> None:
-            store.set_status(token, status)
-
         try:
             result = await auth.async_qr_login_wait(
-                challenge, timeout=70, on_status=on_status
+                challenge, timeout=70
             )
         except auth.HuaweiLoginQrExpired:
             if self._qr_token == token:
                 self._qr_error = "expired"
-            store.set_status(token, "expired")
             return
         except Exception as err:  # noqa: BLE001 - report, never hang the dialog
             _LOGGER.warning("Huawei QR sign-in failed: %s", err)
             if self._qr_token == token:
                 self._qr_error = "cannot_connect"
-            store.set_status(token, "error")
             return
         # A newer code may have replaced this one while the download ran.
         if self._qr_token != token:
             return
         self._qr_result = result
         self._qr_error = None
-        store.set_status(token, "ok")
 
     def _qr_form(
         self, step_id: str, errors: dict[str, str]
@@ -473,11 +651,10 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
         token = self._qr_token
         return self.async_show_form(
             step_id=step_id,
-            data_schema=QR_SCHEMA,
+            data_schema=vol.Schema({}),
             errors=errors,
             description_placeholders={
                 "qr_image": f"![华为账号扫码](/api/huawei_find/qr/{token}/image)",
-                "qr_page": f"/api/huawei_find/qr/{token}",
             },
         )
 
@@ -509,6 +686,9 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             "qr"
         ):
             return await self._back_to_menu()
+        if user_input is None and not self._is_redraw("qr"):
+            self._clear_pending_identity()
+            self._clear_account_login_options()
         return await self._async_qr_step("qr", user_input)
 
     async def async_step_reauth_qr(
@@ -520,135 +700,17 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             and self._is_redraw("reauth_qr")
         ):
             return await self._back_to_menu()
+        if user_input is None and not self._is_redraw("reauth_qr"):
+            self._clear_pending_identity()
+            self._clear_account_login_options()
         return await self._async_qr_step("reauth_qr", user_input)
-
-    def _browser_options(self) -> dict[str, Any]:
-        # No browser step was submitted (native account or paste path): keep the
-        # existing options instead of overwriting them with empty strings.
-        if not self._browser_input:
-            return {}
-        if not self._browser_input.get("store_credentials", False):
-            return {}
-        return {
-            CONF_BROWSER_URL: self._browser_input.get(CONF_BROWSER_URL, ""),
-            CONF_BROWSER_TOKEN: self._browser_input.get(CONF_BROWSER_TOKEN, ""),
-            CONF_HW_USERNAME: self._browser_input.get(CONF_HW_USERNAME, ""),
-            CONF_HW_PASSWORD: self._browser_input.get(CONF_HW_PASSWORD, ""),
-        }
-
-    def _browser_schema(self) -> vol.Schema:
-        d = self._browser_input
-        return vol.Schema(
-            {
-                vol.Required(
-                    CONF_BROWSER_URL, default=d.get(CONF_BROWSER_URL, "")
-                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
-                vol.Optional(
-                    CONF_BROWSER_TOKEN, default=d.get(CONF_BROWSER_TOKEN, "")
-                ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-                vol.Required(
-                    CONF_HW_USERNAME, default=d.get(CONF_HW_USERNAME, "")
-                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
-                vol.Required(
-                    CONF_HW_PASSWORD, default=d.get(CONF_HW_PASSWORD, "")
-                ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-                vol.Optional(
-                    "store_credentials", default=d.get("store_credentials", False)
-                ): BooleanSelector(BooleanSelectorConfig()),
-            }
-        )
-
-    async def _async_browser_login(self) -> None:
-        try:
-            self._login_cookie = await async_browser_login(
-                self._browser_input[CONF_BROWSER_URL],
-                self._browser_input[CONF_HW_USERNAME],
-                self._browser_input[CONF_HW_PASSWORD],
-                self._browser_input.get(CONF_BROWSER_TOKEN, ""),
-            )
-            self._login_error = None
-        except BrowserLoginError as err:
-            self._login_cookie = None
-            self._login_error = str(err)
-        except Exception as err:  # noqa: BLE001 - show any browser failure in the form
-            self._login_cookie = None
-            self._login_error = f"unexpected error: {err}"
-
-    async def _async_browser_step(
-        self, step_id: str, user_input: dict[str, Any] | None
-    ) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        placeholders: dict[str, str] = {"error": ""}
-
-        if user_input is not None:
-            self._browser_input = {
-                CONF_BROWSER_URL: (user_input.get(CONF_BROWSER_URL) or "").strip(),
-                CONF_BROWSER_TOKEN: (
-                    user_input.get(CONF_BROWSER_TOKEN) or ""
-                ).strip(),
-                CONF_HW_USERNAME: (user_input.get(CONF_HW_USERNAME) or "").strip(),
-                CONF_HW_PASSWORD: user_input.get(CONF_HW_PASSWORD) or "",
-                "store_credentials": bool(
-                    user_input.get("store_credentials", False)
-                ),
-            }
-            if not (
-                self._browser_input[CONF_BROWSER_URL]
-                and self._browser_input[CONF_HW_USERNAME]
-                and self._browser_input[CONF_HW_PASSWORD]
-            ):
-                errors["base"] = "browser_login_invalid"
-            else:
-                self._login_task = self.hass.async_create_task(
-                    self._async_browser_login()
-                )
-                return self.async_show_progress(
-                    step_id=step_id,
-                    progress_action="browser_login",
-                    progress_task=self._login_task,
-                )
-
-        if self._login_task is not None:
-            if not self._login_task.done():
-                return self.async_show_progress(
-                    step_id=step_id,
-                    progress_action="browser_login",
-                    progress_task=self._login_task,
-                )
-            self._login_task = None
-            if self._login_error:
-                errors["base"] = "browser_login_failed"
-                placeholders["error"] = _browser_error_note(
-                    self.hass, self._login_error[:250]
-                )
-                self._login_error = None
-            elif self._login_cookie:
-                self._cookie = self._login_cookie
-                return self.async_show_progress_done(
-                    next_step_id=self._preview_step
-                )
-            else:
-                errors["base"] = "browser_login_failed"
-                detail = (
-                    "浏览器没有返回 Cookie"
-                    if _is_chinese(self.hass)
-                    else "the browser returned no cookie"
-                )
-                placeholders["error"] = _browser_error_note(self.hass, detail)
-
-        return self.async_show_form(
-            step_id=step_id,
-            data_schema=self._browser_schema(),
-            errors=errors,
-            description_placeholders=placeholders,
-        )
 
     # -- initial setup ------------------------------------------------------
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         return self.async_show_menu(
-            step_id="user", menu_options=["account", "qr", "paste", "browser"]
+            step_id="user", menu_options=["account", "qr", "paste"]
         )
 
     async def async_step_paste(
@@ -656,6 +718,8 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         if user_input is None and self._is_redraw("paste"):
             return await self._back_to_menu()
+        self._clear_pending_identity()
+        self._clear_account_login_options()
         errors: dict[str, str] = {}
         if user_input is not None:
             cookie = (user_input.get(CONF_COOKIE) or "").strip()
@@ -670,43 +734,6 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="paste", data_schema=STEP_USER_SCHEMA, errors=errors
-        )
-
-    async def async_step_browser(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if (
-            user_input is None
-            and self._login_task is None
-            and self._is_redraw("browser")
-        ):
-            return await self._back_to_menu()
-        self._preview_step = "cookie_preview"
-        return await self._async_browser_step("browser", user_input)
-
-    async def async_step_cookie_preview(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is None and self._is_redraw("cookie_preview"):
-            return await self._back_to_menu()
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            cookie = (user_input.get(CONF_COOKIE) or "").strip()
-            _, error = await self._validate_cookie(cookie)
-            if error:
-                errors["base"] = error
-            else:
-                if self._user_id:
-                    await self.async_set_unique_id(f"huawei_{self._user_id}")
-                    self._abort_if_unique_id_configured()
-                return await self.async_step_devices()
-
-        return self.async_show_form(
-            step_id="cookie_preview",
-            data_schema=vol.Schema(
-                {vol.Required(CONF_COOKIE, default=self._cookie): COOKIE_SELECTOR}
-            ),
-            errors=errors,
         )
 
     async def async_step_devices(
@@ -727,6 +754,8 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
                     data[CONF_DEVICE_ID] = self._pending_device_id
                 if self._pending_bridge_device_id:
                     data[CONF_DEVICE_ID_BRIDGE] = self._pending_bridge_device_id
+                if self._pending_login_id:
+                    data[CONF_LOGIN_ID] = self._pending_login_id
                 return self.async_create_entry(
                     title=(
                         f"{ENTRY_TITLE} ({self._user_id[-4:]})"
@@ -738,7 +767,7 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_SCAN_INTERVAL: _scan_interval_value(
                             user_input.get(CONF_SCAN_INTERVAL)
                         ),
-                        **self._browser_options(),
+                        **self._credential_options(),
                     },
                 )
 
@@ -809,13 +838,17 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth(
         self, entry_data: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        self._preview_step = "reauth_preview"
         entry = self._reauth_entry()
         data = entry_data or (entry.data if entry else {})
         self._device_id = str(data.get(CONF_DEVICE_ID) or "").strip() or None
         self._bridge_device_id = (
             str(data.get(CONF_DEVICE_ID_BRIDGE) or "").strip() or None
         )
+        self._pending_login_id = str(
+            cookie_login_id(data.get(CONF_COOKIE, "") or "")
+            or data.get(CONF_LOGIN_ID)
+            or ""
+        ).strip()
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -829,7 +862,7 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         return self.async_show_menu(
             step_id="reauth_confirm",
-            menu_options=["reauth_account", "reauth_qr", "reauth_paste", "reauth_browser"],
+            menu_options=["reauth_account", "reauth_qr", "reauth_paste"],
             description_placeholders={"account": _account_tail(self._reauth_entry())},
         )
 
@@ -851,10 +884,19 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             data[CONF_DEVICE_ID] = self._pending_device_id
         if self._pending_bridge_device_id:
             data[CONF_DEVICE_ID_BRIDGE] = self._pending_bridge_device_id
+        if self._pending_login_id:
+            data[CONF_LOGIN_ID] = self._pending_login_id
+        options = dict(entry.options)
+        if self._credentials_submitted:
+            if self._login_store:
+                options.update(self._credential_options())
+            else:
+                options[CONF_STORE_CREDENTIALS] = False
+                options.pop(CONF_HW_PASSWORD, None)
         self.hass.config_entries.async_update_entry(
             entry,
             data=data,
-            options={**entry.options, **self._browser_options()},
+            options=options,
         )
         self.hass.async_create_task(
             self.hass.config_entries.async_reload(entry.entry_id)
@@ -864,15 +906,21 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_account(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        progress = self._handle_login_progress("reauth_account")
+        if progress is not None:
+            return progress
         if user_input is None and self._is_redraw("reauth_account"):
             return await self._back_to_menu()
-        return await self._async_account_step("reauth_account", user_input)
+        self._reauth_pending = True
+        return await self._async_account_form("reauth_account", user_input)
 
     async def async_step_reauth_paste(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is None and self._is_redraw("reauth_paste"):
             return await self._back_to_menu()
+        self._clear_pending_identity()
+        self._clear_account_login_options()
         errors: dict[str, str] = {}
         if user_input is not None:
             cookie = (user_input.get(CONF_COOKIE) or "").strip()
@@ -886,41 +934,6 @@ class HuaweiFindConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reauth_paste", data_schema=STEP_USER_SCHEMA, errors=errors
         )
 
-    async def async_step_reauth_browser(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if (
-            user_input is None
-            and self._login_task is None
-            and self._is_redraw("reauth_browser")
-        ):
-            return await self._back_to_menu()
-        self._preview_step = "reauth_preview"
-        return await self._async_browser_step("reauth_browser", user_input)
-
-    async def async_step_reauth_preview(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is None and self._is_redraw("reauth_preview"):
-            return await self._back_to_menu()
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            cookie = (user_input.get(CONF_COOKIE) or "").strip()
-            _, error = await self._validate_cookie(cookie)
-            if error:
-                errors["base"] = error
-            else:
-                return self._finish_reauth()
-
-        return self.async_show_form(
-            step_id="reauth_preview",
-            data_schema=vol.Schema(
-                {vol.Required(CONF_COOKIE, default=self._cookie): COOKIE_SELECTOR}
-            ),
-            errors=errors,
-        )
-
-
 class HuaweiFindOptionsFlow(OptionsFlow):
     """Single page: address source, refresh interval and tracked devices."""
 
@@ -929,6 +942,7 @@ class HuaweiFindOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         entry = self.config_entry
         errors: dict[str, str] = {}
+        current = dict(entry.options)
 
         devices = getattr(self, "_available_devices", None)
         if devices is None and not getattr(self, "_devices_failed", False):
@@ -946,13 +960,28 @@ class HuaweiFindOptionsFlow(OptionsFlow):
 
         if user_input is not None:
             selected = user_input.get(CONF_DEVICES)
+            auto = user_input.get("auto_login")
+            if auto is None:
+                # Section omitted (collapsed/untouched): keep existing values
+                auto = entry.options
+            store_credentials = bool(auto.get(CONF_STORE_CREDENTIALS, False))
+            account = (auto.get(CONF_ACCOUNT) or "").strip()
+            password = auto.get(CONF_HW_PASSWORD) or ""
+            browser_url = (auto.get(CONF_BROWSER_URL) or "").strip()
+            browser_token = (auto.get(CONF_BROWSER_TOKEN) or "").strip()
+            current = {
+                **entry.options,
+                CONF_STORE_CREDENTIALS: store_credentials,
+                CONF_ACCOUNT: account,
+                CONF_HW_PASSWORD: password,
+                CONF_BROWSER_URL: browser_url,
+                CONF_BROWSER_TOKEN: browser_token,
+            }
             if selected is not None and not selected:
                 errors["base"] = "no_devices"
+            elif store_credentials and not (account and password):
+                errors["base"] = "auto_login_incomplete"
             else:
-                auto = user_input.get("auto_login")
-                if auto is None:
-                    # Section omitted (collapsed/untouched): keep existing values
-                    auto = entry.options
                 options = {
                     CONF_GEOCODE_PROVIDER: user_input.get(
                         CONF_GEOCODE_PROVIDER, GEOCODE_AUTO
@@ -961,11 +990,30 @@ class HuaweiFindOptionsFlow(OptionsFlow):
                     CONF_SCAN_INTERVAL: _scan_interval_value(
                         user_input.get(CONF_SCAN_INTERVAL)
                     ),
-                    CONF_BROWSER_URL: (auto.get(CONF_BROWSER_URL) or "").strip(),
-                    CONF_BROWSER_TOKEN: (auto.get(CONF_BROWSER_TOKEN) or "").strip(),
-                    CONF_HW_USERNAME: (auto.get(CONF_HW_USERNAME) or "").strip(),
-                    CONF_HW_PASSWORD: (auto.get(CONF_HW_PASSWORD) or "").strip(),
                 }
+                if store_credentials:
+                    options.update(
+                        {
+                            CONF_STORE_CREDENTIALS: True,
+                            CONF_ACCOUNT: account,
+                            CONF_HW_PASSWORD: password,
+                            CONF_BROWSER_URL: browser_url,
+                            CONF_BROWSER_TOKEN: browser_token,
+                        }
+                    )
+                else:
+                    options[CONF_STORE_CREDENTIALS] = False
+                    options.pop(CONF_HW_PASSWORD, None)
+                    # The save switch only governs the password/automatic
+                    # re-login. Account and browserless fields can still be
+                    # edited (or cleared) for prefilling later.
+                    for key, value in (
+                        (CONF_ACCOUNT, account),
+                        (CONF_BROWSER_URL, browser_url),
+                        (CONF_BROWSER_TOKEN, browser_token),
+                    ):
+                        if value:
+                            options[key] = value
                 self.hass.config_entries.async_update_entry(entry, options=options)
 
                 from . import apply_options, prune_removed_devices
@@ -984,7 +1032,6 @@ class HuaweiFindOptionsFlow(OptionsFlow):
                     )
                 return self.async_create_entry(title="", data=options)
 
-        current = entry.options
         schema: dict[Any, Any] = {
             vol.Required(
                 CONF_GEOCODE_PROVIDER,
@@ -1022,17 +1069,22 @@ class HuaweiFindOptionsFlow(OptionsFlow):
                 vol.Schema(
                     {
                         vol.Optional(
+                            CONF_STORE_CREDENTIALS,
+                            default=current.get(CONF_STORE_CREDENTIALS, False),
+                        ): BooleanSelector(BooleanSelectorConfig()),
+                        vol.Optional(
+                            CONF_ACCOUNT, default=current.get(CONF_ACCOUNT, "")
+                        ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
+                        vol.Optional(
+                            CONF_HW_PASSWORD,
+                            default=current.get(CONF_HW_PASSWORD, ""),
+                        ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                        vol.Optional(
                             CONF_BROWSER_URL, default=current.get(CONF_BROWSER_URL, "")
                         ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
                         vol.Optional(
                             CONF_BROWSER_TOKEN,
                             default=current.get(CONF_BROWSER_TOKEN, ""),
-                        ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-                        vol.Optional(
-                            CONF_HW_USERNAME, default=current.get(CONF_HW_USERNAME, "")
-                        ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
-                        vol.Optional(
-                            CONF_HW_PASSWORD, default=current.get(CONF_HW_PASSWORD, "")
                         ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                     }
                 ),
@@ -1040,8 +1092,9 @@ class HuaweiFindOptionsFlow(OptionsFlow):
                     "collapsed": not any(
                         current.get(key)
                         for key in (
+                            CONF_STORE_CREDENTIALS,
+                            CONF_ACCOUNT,
                             CONF_BROWSER_URL,
-                            CONF_HW_USERNAME,
                         )
                     )
                 },

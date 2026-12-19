@@ -20,12 +20,15 @@ from .const import DOMAIN
 from .helpers import HuaweiFindRuntime
 
 TO_REDACT = {
+    "account",
     "cookie",
+    "login_id",
     "password",
     "browser_token",
     "token",
     "user_id",
     "unique_id",
+    "username",
 }
 
 _COORD_PRECISION = 2  # ~1 km, enough to debug without exposing a home address
@@ -88,8 +91,9 @@ def _options_summary(runtime: HuaweiFindRuntime) -> dict[str, Any]:
         "amap_key_configured": bool(runtime.amap_key),
         "browser_configured": bool(runtime.browser_url),
         "browser_token_configured": bool(runtime.browser_token),
+        "auto_login_enabled": bool(runtime.store_credentials),
         "huawei_credentials_configured": bool(
-            runtime.browser_username and runtime.browser_password
+            runtime.store_credentials and runtime.account and runtime.password
         ),
     }
 
@@ -114,7 +118,8 @@ def _session_summary(runtime: HuaweiFindRuntime) -> dict[str, Any]:
         "reauth_requested": runtime.reauth_requested,
         "expiry_warned": runtime.expiry_warned,
         "last_login_error": runtime.login_error,
-        "last_login_success": _iso(runtime.last_login_success),
+        "last_auto_login_success": _iso(runtime.last_auto_login_success),
+        "last_auto_login_method": runtime.last_auto_login_method,
     }
 
 

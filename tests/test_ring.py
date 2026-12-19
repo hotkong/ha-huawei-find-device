@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 from custom_components.huawei_find.coordinator import async_ring_device
 from custom_components.huawei_find.helpers import supports_ring, supports_stop_ring
 from custom_components.huawei_find.api import (
+    HuaweiFindAuthError,
     HuaweiFindClient,
     HuaweiFindDeviceError,
     HuaweiFindError,
@@ -193,6 +194,27 @@ class RingTests(unittest.IsolatedAsyncioTestCase):
         result = await async_ring_device(SimpleNamespace(), runtime, "d1")
         self.assertFalse(result["ok"])
         self.assertIn("inactive", result["error"])
+
+    async def test_auth_error_recovers_and_passes_the_auth_generation(self):
+        from custom_components.huawei_find.auto_login import RECOVERED
+
+        runtime = _runtime()
+        runtime.auth_generation = 5
+        runtime.client.async_ring = AsyncMock(
+            side_effect=[HuaweiFindAuthError("expired"), True]
+        )
+        with patch(
+            "custom_components.huawei_find.coordinator.async_try_auto_login",
+            AsyncMock(return_value=RECOVERED),
+        ) as auto, patch(
+            "custom_components.huawei_find.coordinator.async_dispatcher_send"
+        ):
+            result = await async_ring_device(SimpleNamespace(), runtime, "d1")
+
+        self.assertTrue(result["ok"])
+        auto.assert_awaited_once()
+        self.assertEqual(auto.await_args.kwargs["generation"], 5)
+        self.assertEqual(runtime.client.async_ring.await_count, 2)
 
 
 if __name__ == "__main__":

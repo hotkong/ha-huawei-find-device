@@ -11,13 +11,13 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import dt as dt_util
 
 from . import (
     HuaweiFindRuntime,
     async_refresh_device,
     async_ring_device,
     async_stop_ring_device,
+    build_account_device_info,
     build_device_info,
     enabled_device_ids,
     signal_account,
@@ -25,7 +25,7 @@ from . import (
     supports_ring,
     supports_stop_ring,
 )
-from .const import CONF_AUTH_TIME, DOMAIN
+from .const import DOMAIN
 
 
 async def async_setup_entry(
@@ -66,23 +66,11 @@ class HuaweiRefreshAllButton(ButtonEntity):
 
     @property
     def device_info(self) -> DeviceInfo:
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"account_{self._runtime.entry.entry_id}")},
-            name="Huawei Cloud Find Device",
-            manufacturer="Huawei",
-            model="Huawei Cloud Find Device",
-        )
+        return build_account_device_info(self._runtime.entry.entry_id)
 
     @property
     def extra_state_attributes(self) -> dict:
-        auth_time = self._runtime.entry.data.get(CONF_AUTH_TIME)
-        days = None
-        if auth_time:
-            parsed = dt_util.parse_datetime(auth_time)
-            if parsed is not None:
-                days = round((dt_util.utcnow() - parsed).total_seconds() / 86400, 1)
         results = self._runtime.results
-        last_heartbeat = self._runtime.last_heartbeat
         return {
             "device_count": len(self._runtime.devices),
             "active_device_count": len(enabled_device_ids(self.hass, self._runtime)),
@@ -91,26 +79,6 @@ class HuaweiRefreshAllButton(ButtonEntity):
                 device["name"]: results.get(device_id, {}).get("status")
                 for device_id, device in self._runtime.devices.items()
             },
-            "auth_time": auth_time,
-            "days_since_auth": days,
-            "heartbeat_ok": self._runtime.heartbeat_ok,
-            "heartbeat_failures": self._runtime.heartbeat_failures,
-            "last_heartbeat": (
-                last_heartbeat.isoformat()
-                if hasattr(last_heartbeat, "isoformat")
-                else last_heartbeat
-            ),
-            "browser_login_configured": bool(
-                self._runtime.browser_url
-                and self._runtime.browser_username
-                and self._runtime.browser_password
-            ),
-            "last_login_error": self._runtime.login_error,
-            "last_login_success": (
-                self._runtime.last_login_success.isoformat()
-                if hasattr(self._runtime.last_login_success, "isoformat")
-                else self._runtime.last_login_success
-            ),
         }
 
     async def async_added_to_hass(self) -> None:

@@ -1,6 +1,7 @@
 """Constants for the Huawei Cloud Find Device integration."""
 
 DOMAIN = "huawei_find"
+ENTRY_TITLE = "华为云"
 
 BASE_URL = "https://cloud.huawei.com"
 EP_DEVICE_LIST = "/findDevice/getMobileDeviceList"
@@ -18,15 +19,17 @@ CONF_GEOCODE_PROVIDER = "geocode_provider"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_AMAP_KEY = "amap_key"
 
-# Native account sign-in (config_flow step "account" + auth.py). No browser and
-# no browserless service are involved, and the password is used once during the
-# flow without ever being stored. The device fingerprint is the identity the
-# account gateway issued to this install; it is kept and re-sealed on re-auth
-# because the gateway only accepts a device id it has seen before.
+# Huawei account sign-in (config_flow step "account" + auth.py). The native
+# login needs no browser or browserless service. The password is stored only
+# when the user enables CONF_STORE_CREDENTIALS; otherwise it is used once for
+# the sign-in. The device fingerprint is the identity the account gateway
+# issued to this install; it is kept and re-sealed on re-auth because the
+# gateway only accepts a device id it has seen before.
 CONF_ACCOUNT = "account"
 CONF_LOGIN_ID = "login_id"
 CONF_DEVICE_ID = "device_id"
 CONF_DEVICE_ID_BRIDGE = "device_id_bridge"
+CONF_STORE_CREDENTIALS = "store_credentials"
 
 # Automatic location refresh: new entries start at 15 minutes (0 = disabled).
 DEFAULT_SCAN_INTERVAL = 15
@@ -104,11 +107,12 @@ LOCATE_STALE_SECONDS = 3600
 # the cloud's last known value when they are offline).
 BATTERY_STALE_SECONDS = 6 * 3600
 
-# Optional browser-login fallback (BROWSER_URL = browserless endpoint)
+# Optional login engines (BROWSER_URL = browserless endpoint)
 CONF_BROWSER_URL = "browser_url"
 CONF_BROWSER_TOKEN = "browser_token"
+# Legacy key from the standalone browserless flow. It is migrated to
+# CONF_ACCOUNT on entry upgrade and is no longer written by new code.
 CONF_HW_USERNAME = "username"
 CONF_HW_PASSWORD = "password"
 SERVICE_REFRESH_COOKIE = "refresh_cookie"
-AUTO_LOGIN_COOLDOWN = 600  # seconds between automatic attempts
 BROWSER_LOGIN_TIMEOUT = 150  # seconds for one browserless /function call

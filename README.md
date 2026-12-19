@@ -71,11 +71,12 @@ integration reads everything from Huawei Cloud.
 **自动化与维护**
 
 - 自动刷新间隔（新添加的账号默认 15 分钟），到点查询全部设备；
+- 首次添加账号或新增设备时，没有本地缓存结果的设备会立即后台刷新一次，之后按自动刷新间隔执行；
 - 地址反查支持多种来源，默认自动降级（华为 → 高德 → OSM）；切换来源后已有坐标立即重新解析，不会唤醒手机；
 - 所有选项修改后立即生效，不需要重启或重载集成；
-- 会话状态可在「刷新全部设备信息」按钮属性里查看，失效时会弹通知引导重新授权；
+- 会话状态通过默认禁用的诊断实体查看：心跳、最近自动重登；失效时会弹通知引导重新授权；
 - 集成详情页支持 HA 原生「下载诊断」：会话/设备/最近定位结果脱敏导出，方便报障；
-- 可选：Cookie 失效时用 browserless 无头浏览器自动重登并写回新 Cookie（验证码/短信仍需人工）；配置页里这些项收在一个「自动重登（可选增强）」折叠分组；多账号下每个条目独立配置，写回前会校验 Cookie 归属，防止串号；
+- 可选：保存账号密码后，真实业务请求（刷新、定位、响铃）遇到 Cookie 失效时自动重登并写回新 Cookie；browserless 是无头登录的可选优先方式，服务不可用或停在华为 ID 选择时回退到内置登录（验证码/短信仍需人工）；配置页里这些项收在一个「自动重登（可选增强）」折叠分组；多账号下每个条目独立配置，写回前会校验 Cookie 归属，防止串号；
 - 同一位置短时间内不会重复做地址反查。
 
 **多账号**
@@ -104,18 +105,19 @@ integration reads everything from Huawei Cloud.
 4. 回到 HA：设置 → 设备与服务 → 添加集成 → **Huawei Cloud Find Device**，粘贴 Cookie；
 5. 勾选要跟踪的设备，提交。
 
+> 注：下方截图来自旧版界面，实际认证入口以正文为准（华为账号密码 / 扫码登录 / 粘贴 Cookie）。
+
 <p align="center">
-  <img src="assets/screenshots/config-flow.png" alt="添加集成：粘贴 Cookie / 用浏览器获取 Cookie / 华为账号密码 / 扫码登录 四选一" width="66%">
+  <img src="assets/screenshots/config-flow.png" alt="添加集成时的认证方式选择" width="66%">
 </p>
 
 > 必须从请求头复制：浏览器控制台里的 `document.cookie` 拿不到登录态的完整信息。
 
-> 不想手动复制？添加集成时先四选一：「粘贴 Cookie」「用浏览器获取 Cookie」「华为账号密码」或「扫码登录」。
-> 「扫码登录」用手机「华为账号」App 扫描集成里显示的二维码，在手机上确认即可；纯 HTTP，不需要密码、也不需要 browserless。二维码约 30 秒有效，过期后在对话框里再点一次提交即可换新码。
-> 「华为账号密码」由集成自己完成登录（纯 Python，不需要 browserless、不需要任何外部服务），
-> 密码只在登录流程中使用、**不写入 entry**；手机号绑定了多个华为 ID 时会多一步让你选择。
-> 选「用浏览器获取 Cookie」则要填 browserless 地址与华为账号密码，提交后会登录并把 Cookie 预填到确认页。
-> 重新授权时四种入口都有。
+> 不想手动复制？添加集成时三选一：「华为账号密码」「扫码登录」「粘贴 Cookie」。
+> 「扫码登录」用手机「华为账号」App 扫描集成里显示的二维码，在手机上确认；二维码约 30 秒有效，过期后再次提交即可换新码。
+> 「华为账号密码」填写账号密码时，可以展开同一页的「高级选项」：保存账号密码用于后续自动重登（默认关闭）、填写华为 ID（仅手机号绑定多个账号时需要）、选配 browserless 地址。不保存时密码只用于本次登录。手机号绑定了多个华为 ID 且未填写华为 ID 时，会多一步让你选择。
+> browserless 配置后优先用无头浏览器登录，服务不可达或停在华为 ID 选择页时再回退到内置登录；不配置就直接用内置登录。
+> 重新授权时也是这三个入口。
 >
 > **账号登录的设备身份**：账号网关只给已注册的设备发完整会话。集成在首次登录时为这一个安装注册一个设备——
 > 指纹里不带设备 id 时华为会分配一个新的；拿到的 id 存进条目，后续每次登录和重新授权都复用。
@@ -127,7 +129,7 @@ integration reads everything from Huawei Cloud.
 > 短时间内反复尝试会触发风控——集成在第三次之后会本地拒绝 15 分钟；如果华为那边仍然拒绝，请等更久而不是重试。
 > 因此「账号密码登录」适合能接受这些代价的场景，要求绝对稳定时仍建议粘贴 Cookie。
 >
-> 认证失败时 HA 会提示重新验证，里面有三个入口：**粘贴新 Cookie** / **用浏览器获取 Cookie** / **华为账号密码**；进入后按对应表单操作即可。目前没有常驻的「重新授权」按钮或菜单项（健康条目的三点菜单不提供 Re-auth）。
+> 认证失败时 HA 会提示重新验证，里面有三个入口：**华为账号密码** / **扫码登录** / **粘贴新 Cookie**；进入后按对应表单操作即可。也可以从过期通知或集成条目的重新验证入口进入。
 
 > **让 Cookie 更耐用的实测经验**：用**无痕窗口**打开 <https://cloud.huawei.com/> 登录并提取 Cookie，
 > **提取完尽快关闭无痕窗口**；之后不要在普通窗口再登录同一个华为账号，避免两边会话互相轮换、
@@ -156,12 +158,14 @@ integration reads everything from Huawei Cloud.
 | `sensor.<device>_network_type` | 网络类型：Wi-Fi / 移动网络（仅自有手机） |
 | `sensor.<device>_network_signal` | 信号格数（Wi-Fi 0–4、移动网络 0–5；仅自有手机；属性含最大值与 stale） |
 | `sensor.<device>_last_locate_status` | 上次定位状态：成功 / 过期 / 未知（诊断类） |
+| `binary_sensor.<account>_heartbeat` | 会话心跳（诊断类，默认禁用；属性 `last_heartbeat`、`heartbeat_failures`） |
+| `sensor.<account>_last_auto_login` | 最近自动重登（诊断类，默认禁用；状态为时间戳，属性 `method`、`last_login_error`、`reauth_requested`） |
 | `device_tracker.<device>` | GPS 追踪器，可绑定 `person` |
 | 服务 `huawei_find.refresh` | 不传 `device_id` 时刷新全部设备；传 HA 设备 ID 只刷新该设备；等请求完成才返回 |
 | 服务 `huawei_find.set_cookie` | 直接更新会话 Cookie，无需操作界面（多账号时从账号下拉选择） |
-| 服务 `huawei_find.refresh_cookie` | browserless 登录 → 校验新 Cookie → 成功才写回；返回长度/账号尾号/设备数，失败带原因 |
+| 服务 `huawei_find.refresh_cookie` | 用已保存的账号密码通过 browserless 登录 → 校验新 Cookie → 成功才写回；返回长度/账号尾号/设备数，失败带原因 |
 
-「刷新全部设备信息」按钮的属性：设备数、启用中的设备数、正在刷新的设备、各设备最近状态、当前 Cookie 已使用天数、最近一次会话保活是否成功及时间、累计保活失败次数。
+「刷新全部设备信息」按钮的属性只保留动作相关：设备数、启用中的设备数、正在刷新的设备、各设备最近状态。会话和登录诊断已拆成上面的诊断实体。
 
 定位传感器的属性：`latitude`、`longitude`、`accuracy`、`coordinate_system`、`address`、`address_stale`、`device_time`、`result_time`、`result_age`、`result_stale`、`located_at`、`last_attempt`、`status`、`last_error`。`result_age` 是云端结果距今的秒数，超过 1 小时或云端未确认本次完成时 `result_stale=true`；此时坐标仍保留（最后已知位置），但 `located_at` 不刷新、也不会用旧坐标改写地址。电池属性里的 `reported_at`/`stale` 用来判断电量是否为云端缓存的旧值（`exeResult` 非 `0` 或超过 6 小时）。
 
@@ -174,9 +178,10 @@ integration reads everything from Huawei Cloud.
 | 地址来源 | `Auto`（推荐，华为 → 高德 → OSM 依次降级）/ `Huawei Map`（免 Key）/ `AMap / Gaode`（需 [高德开放平台](https://lbs.amap.com/) Key）/ `OpenStreetMap`（免 Key）/ `Disabled`（只用坐标） |
 | 高德 Key | 仅选择高德时需要 |
 | 自动刷新间隔 | 分钟，`0` = 关闭；**默认 15**；最大 720 |
-| 无头浏览器地址 | 可选，如 `http://192.168.1.100:3000`（browserless v2，`/pressure` 可访问） |
+| 保存账号密码 | 默认关闭；开启后才允许自动重登，账号密码**明文保存在 HA `.storage`**；关闭并提交会删除已保存的密码 |
+| 华为账号 / 密码 | 开启保存后填写，用于自动重登，也会用于 browserless 登录 |
+| 无头浏览器地址 | 可选，如 `http://192.168.1.100:3000`（browserless v2，`/pressure` 可访问）；填写后优先使用，服务不可用或需要选择华为 ID 时回退内置登录 |
 | Browserless 令牌 | 可选，实例启用 token 时填写 |
-| 华为账号 / 密码 | 可选，仅用于 Cookie 失效时自动重登；**明文保存在 HA `.storage`** |
 
 > **建议把自动刷新间隔设为 10–20 分钟，不要超过 20 分钟。**  
 > 华为云会话会因长时间没有新请求而失效，间隔过大时更容易掉线；失效后需要重新粘贴 Cookie。
@@ -216,27 +221,31 @@ mode: single
 2. 粘贴另一个账号的 Cookie；
 3. 勾选要跟踪的设备（列表里会标注 `own` / `shared`，多账号时建议只选需要的那几台，避免重复实体）。
 
-账号之间完全独立，条目名称会带账号尾号以便区分（如 `Huawei Cloud Find Device (5311)`）。
+账号之间完全独立，配置条目名称会带账号尾号以便区分（如 `华为云 (1234)`）；从旧版 V1 升级时，旧标题会通过 v1→v2 迁移改为新格式。
 
 调用 `huawei_find.set_cookie` 时，如果配置了多个账号，需要额外指定目标账号，避免写错。
 
 <a id="auto-relogin"></a>
 ### 自动重登（可选）
 
-Cookie 仍是主认证。会话失效时可选用 browserless 无头登录自动换一份新 Cookie：
+Cookie 仍是主认证。自动重登由真实业务请求触发：刷新、定位、响铃或 `refresh` 服务遇到认证失效时，使用已保存的账号密码重新登录。
 
-1. 部署一个 browserless v2（`GET /pressure` 返回 200），HA 能访问到；
-2. 配置里填「无头浏览器地址」；实例启用 token 时再填 token；
-3. 填华为账号/密码（明文保存在 HA `.storage`，请评估风险）；
-4. 失效时自动用无头浏览器登录；遇到图形/短信验证码仍需人工贴 Cookie。
+1. 在配置里开启「保存账号密码」，填写华为账号/密码（明文保存在 HA `.storage`，请评估风险）；
+2. 可选：填 browserless 地址（实例启用 token 时再填 token）。填写后优先用 browserless，服务不可达或停在华为 ID 选择页时回退到内置登录；没有配置则直接用内置登录；
+3. 首次尝试浏览器登录失败且不是服务不可用、也不是需要选择华为 ID（例如密码错误、验证码/安全验证、风控）时，不会再尝试内置登录，避免多消耗登录次数；
+4. 自动重登失败后（包括两种方式都失败），本条目进入“等待重新授权”状态，不再自动重试；手动重新认证、修改保存的凭据，或后续请求证明会话已经恢复后，才重新允许自动重登；
+5. 遇到图形/短信验证码仍需人工重新认证。
 
-成功后写回新 Cookie，并清掉通知与残留的“重新验证”流程。
+**心跳只负责保活和检测会话状态，不触发重新登录。** 关闭自动刷新（`scan_interval=0`）时没有定时业务请求，自动重登只会在你手动刷新、调用服务或自动化脚本发起请求时发生。成功后写回新 Cookie，并清掉通知与残留的“重新验证”流程。
+
+**验证自动重登：** 20 分钟以内的自动刷新通常会让会话保持活跃，因此不容易自然观察到过期。如需验证，可临时把自动刷新间隔设为 30 分钟，让 Cookie 在两次刷新之间过期；下一次真实刷新会触发自动重登。验证后建议改回 10–20 分钟。间隔越长，重登次数、登录尝试和触发验证码的概率越高。诊断传感器默认禁用，先在实体设置里启用 `sensor.<account>_last_auto_login`，再配合 `node tools/hf-auto-login.js` 查看成功时间与 `method`。
 
 ### 会话与重新授权
 
 - 华为云会话会过期，**具体期限不固定**，取决于华为侧的策略和你的使用频率；
-- 集成会自动保持会话活跃，并在失效时弹通知，点「重新验证」粘贴新 Cookie 即可；
-- 「刷新全部设备信息」按钮的属性可以看到会话是否正常、已经使用了多少天；
+- 集成会自动保持会话活跃；真实业务请求发现会话失效时会弹通知，点「重新验证」重新登录或粘贴新 Cookie 即可；
+- 心跳每 5 分钟检测一次会话；它会记录失效但不会主动发起登录，自动重登仍只在真实业务请求遇到认证失效时触发；
+- 启用心跳/自动重登诊断实体后，可以看到会话是否正常、最近一次自动重登时间及方式；
 - Cookie 使用较长时间后会提醒你提前更新；
 - 也可以用 `huawei_find.set_cookie` 服务直接更新，不必进入界面。
 
@@ -248,8 +257,9 @@ Cookie 仍是主认证。会话失效时可选用 browserless 无头登录自动
 - 手表/手环也能定位，但需要设备在线；离线时查询会返回「设备不活跃」；
 - 返回的坐标可能是云端缓存（例如设备离线时返回的上一次定位）；
 - 地址反查依赖第三方服务，偶发超时会沿用上次地址并标记为已过期；
-- 华为云会话失效后默认需手动更新 Cookie；配置了浏览器自动重登才可能自动恢复，遇到验证码/短信仍需人工。
-- 启用浏览器登录会把华为账号密码明文存进 HA 的 `.storage`，请自行评估风险。
+- 华为云会话失效后默认需手动更新 Cookie；开启「保存账号密码」后，才会在下一次真实业务请求遇到失效时自动恢复，遇到验证码/短信仍需人工；
+- 开启保存会把华为账号密码明文存进 HA 的 `.storage`，请自行评估风险；
+- 关闭自动刷新（`scan_interval=0`）时没有定时业务请求，自动重登不会在后台自行发生；需要由手动刷新或自动化脚本发起请求。
 
 ### Roadmap
 
@@ -307,12 +317,14 @@ still works.
 **Automation and maintenance**
 
 - Optional auto refresh interval;
+- Devices without a cached result (first add or newly selected devices) are refreshed once in
+  the background; the regular interval starts afterwards;
 - Address lookup with automatic fallback (Huawei → AMap → OSM); switching sources re-resolves
   known coordinates immediately without waking the phone;
 - Option changes apply instantly, no restart or reload;
-- Session status visible on the "refresh all device info" button, with a re-auth notification when it expires;
+- Session status visible on disabled-by-default diagnostic entities (session heartbeat and last automatic re-login), with a re-auth notification when it expires;
 - Native "Download diagnostics" on the integration page: a redacted export of the session, devices and recent lookup results;
-- Optional: an expired cookie can be renewed by a headless login through browserless, or by signing in with the Huawei account (verification codes still need manual action);
+- Optional: after saving the account and password, a real request (refresh, locate, ring) that finds an expired cookie can sign in again and write back a fresh cookie. browserless is an optional preferred engine, with the native account login as fallback when the service is unreachable or browserless stops at a Huawei ID chooser (verification codes still need manual action);
 - Repeated lookups of the same position are not re-resolved.
 
 **Multiple accounts**
@@ -331,10 +343,15 @@ Requirements: Home Assistant **2026.11+** (tested on 2026.11.2), no extra depend
 Copy the `Cookie` request header (DevTools → Network → any find-device request) and paste
 it into the integration setup, then pick the devices to track. Repeat for a second account.
 
-Don't want to copy it by hand? Setup offers four sign-in paths: paste a `Cookie`, let the
-integration fetch one through a browserless instance, sign in with the Huawei account and
-password, or scan a QR code with the Huawei ID app (pure Python, no browserless needed — the password is used only for that login and
-is **not written to the entry**). Re-authentication offers the same three paths. Account
+Don't want to copy it by hand? Setup offers three sign-in paths: the Huawei account and
+password, a QR code scanned with the Huawei ID app, or pasting a `Cookie`. The account form
+has an expandable "Advanced options" section on the same page for the optional Huawei ID,
+the save switch, and an optional browserless endpoint. Saving is off by default; without it
+the password is used only for that login and is **not written to the entry**. When a
+browserless endpoint is configured it is tried before the native login, with the native
+login as the fallback when the service is unreachable or browserless stops at a Huawei ID
+chooser. Re-authentication offers the same
+three paths. Account
 login may invalidate other sessions of that account and can trigger a verification code, and
 repeated attempts are rate-limited locally after three failures; paste a cookie if you need
 maximum stability. The device identity used for account login is registered once per
@@ -353,6 +370,8 @@ re-registers automatically.
 (watches/bands/Tags and `bell` earbuds only), `sensor.*_last_location`, `sensor.*_battery`,
 earbud battery sensors per component, `sensor.*_network*` (own phones only),
 `binary_sensor.*_charging` (phones only), `sensor.*_last_locate_status`, `device_tracker.*`,
+`binary_sensor.*_heartbeat` and `sensor.*_last_auto_login` (account-level, diagnostic and
+disabled by default),
 plus the `huawei_find.refresh`, `huawei_find.set_cookie` and `huawei_find.refresh_cookie` services.
 
 ### Recommended settings
@@ -360,6 +379,14 @@ plus the `huawei_find.refresh`, `huawei_find.set_cookie` and `huawei_find.refres
 Set the auto refresh interval to **10–20 minutes, not more than 20**. The Huawei Cloud
 session can expire when no new requests are made for a long time, so a longer interval
 makes it more likely to lose the session (and require pasting a new cookie).
+
+With an interval of 20 minutes or less the session usually stays alive, so automatic
+re-login rarely runs naturally. To verify it deliberately, temporarily set **30 minutes**:
+the next real refresh should find the expired session and re-login. Return to 10–20 minutes
+after testing; longer intervals mean more re-logins, more sign-in attempts and a higher
+chance of hitting a verification challenge. Enable `sensor.<account>_last_auto_login`
+(disabled by default) and use `node tools/hf-auto-login.js` to see the success time and
+`method`.
 
 ### Known limitations
 
@@ -370,10 +397,15 @@ makes it more likely to lose the session (and require pasting a new cookie).
 - Watches/bands can be located too when online; offline ones report "device inactive";
 - Returned coordinates may come from Huawei's cache (e.g. the last known fix while the device is offline);
 - Address lookup is best effort and falls back to the previous address;
-- Session lifetime is not fixed; without the optional browserless/account login you must paste
-  a new cookie when it expires;
-- Browser login stores the Huawei password in plain text in HA's `.storage` — opt in only if
-  you accept that.
+- Session lifetime is not fixed; without saving the account and password for automatic
+  re-login you must refresh the session manually when it expires;
+- Saving the account stores the Huawei password in plain text in HA's `.storage` — opt in
+  only if you accept that;
+- Automatic re-login runs only when a real request discovers the expired session. With
+  `scan_interval=0` there are no scheduled requests, so recovery happens when you or an
+  automation trigger a refresh. After a failed attempt automatic re-login stops until you
+  re-authenticate, change the saved credentials, or a later successful request proves the
+  session is valid again.
 
 ## License
 

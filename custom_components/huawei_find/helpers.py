@@ -90,6 +90,17 @@ def build_device_info(entry_id: str, device: dict[str, Any]) -> DeviceInfo:
     return info
 
 
+def build_account_device_info(entry_id: str) -> DeviceInfo:
+    """Build the account-level device used by account sensors and buttons."""
+    return DeviceInfo(
+        identifiers={(DOMAIN, f"account_{entry_id}")},
+        name="账号管理",
+        translation_key="account",
+        manufacturer="Huawei",
+        model="Huawei Cloud Find Device",
+    )
+
+
 def signal_update(entry_id: str, device_id: str) -> str:
     """Dispatcher signal for one device of one entry."""
     return f"{DOMAIN}_update_{entry_id}_{device_id}"
@@ -182,12 +193,14 @@ class HuaweiFindRuntime:
     reauth_requested: bool = False
     browser_url: str = ""
     browser_token: str = ""
-    browser_username: str = ""
-    browser_password: str = ""
+    account: str = ""
+    password: str = ""
+    store_credentials: bool = False
     login_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    last_login_attempt: float = 0.0
-    last_login_success: Any = None
+    last_auto_login_success: Any = None
+    last_auto_login_method: str | None = None
     login_error: str | None = None
+    auth_generation: int = 0
     heartbeat_ok: bool | None = None
     last_heartbeat: Any = None
     heartbeat_failures: int = 0
@@ -244,9 +257,9 @@ _REAUTH_NOTICE: dict[str, dict[str, str]] = {
         "none": "\n\n未配置自动重登。",
         "guide": (
             "\n\n重新验证：设置 → 设备与服务 → Huawei Cloud Find Device → 重新验证。\n"
-            "· 华为账号密码：免抓 Cookie；会结束该账号的其他网页会话\n"
-            "· 粘贴新 Cookie：最快；需登录 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头\n"
-            "· browserless：需已配置浏览器服务"
+            "· 华为账号密码：会结束该账号的其他网页会话\n"
+            "· 扫码登录：用手机「华为账号」App 扫码确认\n"
+            "· 粘贴新 Cookie：需在 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头\n"
         ),
     },
     "en": {
@@ -257,11 +270,10 @@ _REAUTH_NOTICE: dict[str, dict[str, str]] = {
         "guide": (
             "\n\nRe-authenticate: Settings → Devices & Services → "
             "Huawei Cloud Find Device.\n"
-            "· Huawei account and password: no cookie hunting; "
-            "ends other web sessions\n"
-            "· Paste a new Cookie: fastest; copy the request header from "
-            "[cloud.huawei.com](https://cloud.huawei.com/)\n"
-            "· browserless: needs a configured browser service"
+            "· Huawei account and password: ends other web sessions\n"
+            "· QR sign-in: scan with the Huawei ID app\n"
+            "· Paste a new Cookie: copy the request header from "
+            "[cloud.huawei.com](https://cloud.huawei.com/)"
         ),
     },
 }
@@ -289,9 +301,9 @@ def _notify_reauth(hass: HomeAssistant, runtime: HuaweiFindRuntime, reason: str)
         return
     runtime.reauth_requested = True
     has_fallback = bool(
-        runtime.browser_url
-        and runtime.browser_username
-        and runtime.browser_password
+        runtime.store_credentials
+        and runtime.account
+        and runtime.password
     )
     title, message = reauth_notice_text(
         hass, reason, runtime.login_error or "", has_fallback

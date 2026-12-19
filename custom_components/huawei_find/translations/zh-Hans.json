@@ -3,12 +3,11 @@
     "step": {
       "user": {
         "title": "连接华为云",
-        "description": "选择认证方式：\n- 华为账号密码（推荐）：无需额外服务、不用抓 Cookie；登录会结束该账号的其他网页会话。\n- 扫码登录：用手机「华为账号」App 扫码并确认，不需要密码，也不需要 browserless。\n- 粘贴 Cookie：最快；需登录 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头。\n- browserless：需要自己运行浏览器服务。",
+        "description": "选择认证方式：\n- 华为账号密码（推荐）：登录会结束该账号在其他网页上的会话。\n- 扫码登录：用手机「华为账号」App 扫描二维码并确认。\n- 粘贴 Cookie：需在 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头。",
         "menu_options": {
           "account": "华为账号密码（推荐）",
           "qr": "扫码登录",
-          "paste": "粘贴 Cookie",
-          "browser": "browserless 自动登录"
+          "paste": "粘贴 Cookie"
         }
       },
       "devices": {
@@ -21,51 +20,22 @@
       },
       "reauth_confirm": {
         "title": "重新授权华为云",
-        "description": "账号尾号 {account}。选择续期方式：\n- 华为账号密码（推荐）：不用抓 Cookie；登录会结束该账号的其他网页会话。\n- 扫码登录：用手机「华为账号」App 扫码并确认，不需要密码，也不需要 browserless。\n- 粘贴新 Cookie：最快；需登录 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头。\n- browserless：需已配置浏览器服务。",
+        "description": "账号尾号 {account}。选择续期方式：\n- 华为账号密码（推荐）：登录会结束该账号在其他网页上的会话。\n- 扫码登录：用手机「华为账号」App 扫描二维码并确认。\n- 粘贴新 Cookie：需在 [cloud.huawei.com](https://cloud.huawei.com/) 复制请求头。",
         "menu_options": {
           "reauth_account": "华为账号密码（推荐）",
           "reauth_qr": "扫码登录",
-          "reauth_paste": "粘贴新 Cookie",
-          "reauth_browser": "browserless 自动登录"
+          "reauth_paste": "粘贴新 Cookie"
         }
       },
       "init": {
         "title": "配置",
         "description": "地址反查、刷新间隔与跟踪设备，都在这一页修改。"
       },
-      "cookie_preview": {
-        "title": "Cookie 已获取",
-        "description": "⚠️ 这是登录态凭据，请勿截图或外传。 下面是用浏览器登录得到的 Cookie（已填好，可修改），确认后继续。",
-        "data": {
-          "cookie": "Cookie"
-        }
-      },
-      "reauth_preview": {
-        "title": "Cookie 已获取",
-        "description": "⚠️ 这是登录态凭据，请勿截图或外传。 确认后写回该账号并重新加载。",
-        "data": {
-          "cookie": "Cookie"
-        }
-      },
       "paste": {
         "title": "粘贴 Cookie",
         "description": "在华为云「查找设备」页面（[cloud.huawei.com](https://cloud.huawei.com/)）按 F12 → Network，复制请求头里的 Cookie。",
         "data": {
           "cookie": "Cookie"
-        }
-      },
-      "browser": {
-        "title": "用无头浏览器获取 Cookie",
-        "description": "{error}填写 browserless 地址与华为账号密码，提交后会登录并生成 Cookie 供你确认。",
-        "data": {
-          "browser_url": "无头浏览器地址",
-          "browser_token": "Browserless 令牌（可选）",
-          "username": "华为账号",
-          "password": "华为密码",
-          "store_credentials": "保存这些凭据用于以后自动重登"
-        },
-        "data_description": {
-          "store_credentials": "默认不保存；勾选后凭据会明文写入该条目的 .storage。"
         }
       },
       "reauth_paste": {
@@ -75,27 +45,31 @@
         },
         "description": "在华为云「查找设备」页面（[cloud.huawei.com](https://cloud.huawei.com/)）按 F12 → Network，复制请求头里的新 Cookie。"
       },
-      "reauth_browser": {
-        "title": "用浏览器获取 Cookie",
-        "description": "{error}填写 browserless 地址与华为账号密码，提交后会登录并生成 Cookie 供你确认。",
-        "data": {
-          "browser_url": "无头浏览器地址",
-          "browser_token": "Browserless 令牌（可选）",
-          "username": "华为账号",
-          "password": "华为密码",
-          "store_credentials": "保存这些凭据用于以后自动重登"
-        },
-        "data_description": {
-          "store_credentials": "默认不保存；勾选后凭据会明文写入该条目的 .storage。"
-        }
-      },
       "account": {
         "title": "华为账号",
-        "description": "用华为账号和密码登录。密码只在本次登录中使用一次，不会被保存。本安装会在首次登录时向华为注册一台自己的设备，并在之后重新认证时沿用该设备身份。登录可能会让同账号在其他设备上的会话失效；短时间内反复尝试时，华为也可能要求验证码或暂时拒绝登录。",
+        "description": "{error}用华为账号和密码登录。密码默认不保存，只用于本次登录。需要时展开下方「高级选项」，可保存账号密码用于自动重登、填写华为 ID，或配置 browserless。登录可能会让同账号在其他设备上的会话失效；短时间内反复尝试时，华为也可能要求验证码或暂时拒绝登录。",
         "data": {
           "account": "华为账号（手机号或邮箱）",
-          "password": "密码",
-          "login_id": "要登录的华为 ID（仅手机号绑定多个账号时填）"
+          "password": "密码"
+        },
+        "data_description": {},
+        "sections": {
+          "advanced_options": {
+            "name": "高级选项（可选）",
+            "description": "华为 ID、保存账号密码用于自动重登、browserless 配置。多数情况下无需展开。",
+            "data": {
+              "store_credentials": "保存账号密码用于自动重登",
+              "browser_url": "browserless 地址（可选）",
+              "browser_token": "Browserless 访问令牌（可选）",
+              "login_id": "要登录的华为 ID（仅手机号绑定多个账号时填）"
+            },
+            "data_description": {
+              "store_credentials": "开启后账号密码会明文写入该条目的 .storage；关闭并提交会删除已保存的密码。",
+              "browser_url": "可选，填写 browserless v2 服务地址。不填则使用华为账号密码内置登录。",
+              "browser_token": "仅当 browserless 启用了 token 时填写。",
+              "login_id": "仅手机号绑定多个华为 ID 时填写；留空会在登录时让你选择。"
+            }
+          }
         }
       },
       "account_choice": {
@@ -107,26 +81,38 @@
       },
       "reauth_account": {
         "title": "用华为账号重新登录",
-        "description": "华为云会话已过期。用账号密码登录即可续上，不必再粘 Cookie。",
+        "description": "{error}华为云会话已过期。用账号密码登录即可续上，不必再粘 Cookie。需要时展开下方「高级选项」，可更新保存的凭据、填写华为 ID，或配置 browserless。",
         "data": {
           "account": "华为账号（手机号或邮箱）",
-          "password": "密码",
-          "login_id": "要登录的华为 ID（仅手机号绑定多个账号时填）"
+          "password": "密码"
+        },
+        "data_description": {},
+        "sections": {
+          "advanced_options": {
+            "name": "高级选项（可选）",
+            "description": "华为 ID、保存账号密码用于自动重登、browserless 配置。多数情况下无需展开。",
+            "data": {
+              "store_credentials": "保存账号密码用于自动重登",
+              "browser_url": "browserless 地址（可选）",
+              "browser_token": "Browserless 访问令牌（可选）",
+              "login_id": "要登录的华为 ID（仅手机号绑定多个账号时填）"
+            },
+            "data_description": {
+              "store_credentials": "开启后账号密码会明文写入该条目的 .storage；关闭并提交会删除已保存的密码。",
+              "browser_url": "可选，填写 browserless v2 服务地址。不填则使用华为账号密码内置登录。",
+              "browser_token": "仅当 browserless 启用了 token 时填写。",
+              "login_id": "仅手机号绑定多个华为 ID 时填写；留空会在登录时让你选择。"
+            }
+          }
         }
       },
       "qr": {
         "title": "扫码登录",
-        "description": "用手机上的「华为账号」App 扫描下面的二维码，并在手机上确认登录：\n\n{qr_image}\n\n图片不显示时，点这里打开[扫码页面]({qr_page})。二维码有效期约 30 秒，过期后再次提交即可生成新码。\n\n在手机上确认后，勾选下面的框并提交；扫码用的是手机上已有的华为登录态，不需要密码，也不需要 browserless。",
-        "data": {
-          "scanned": "我已在手机上确认登录"
-        }
+        "description": "用手机上的「华为账号」App 扫描下面的二维码，并在手机上确认登录：\n\n{qr_image}\n\n二维码有效期约 30 秒；过期后再次提交即可生成新码。\n\n在手机上确认后，点击提交。"
       },
       "reauth_qr": {
         "title": "扫码重新登录",
-        "description": "用手机上的「华为账号」App 扫描下面的二维码，并在手机上确认登录：\n\n{qr_image}\n\n图片不显示时，点这里打开[扫码页面]({qr_page})。二维码有效期约 30 秒，过期后再次提交即可生成新码。\n\n在手机上确认后，勾选下面的框并提交；扫码用的是手机上已有的华为登录态，不需要密码，也不需要 browserless。",
-        "data": {
-          "scanned": "我已在手机上确认登录"
-        }
+        "description": "用手机上的「华为账号」App 扫描下面的二维码，并在手机上确认登录：\n\n{qr_image}\n\n二维码有效期约 30 秒；过期后再次提交即可生成新码。\n\n在手机上确认后，点击提交。"
       }
     },
     "error": {
@@ -134,7 +120,6 @@
       "cannot_connect": "无法连接华为云。",
       "no_devices": "该账号下没有可用设备。",
       "devices_unavailable": "暂时无法获取设备列表（会话可能已过期），本次只能修改地址与刷新设置。",
-      "browser_login_invalid": "浏览器地址、华为账号和密码都必须填写。",
       "browser_login_failed": "浏览器登录失败：{error}",
       "verification_required": "华为要求该账号做二次验证。请改选「粘贴 Cookie」：在 cloud.huawei.com 登录后打开「查找设备」，再复制 Cookie 请求头。",
       "rate_limited": "登录尝试过于频繁，请等几分钟再试。反复请求可能导致账号被锁定。",
@@ -142,7 +127,8 @@
       "device_identity_error": "华为无法把本安装注册为登录设备。请重试；若持续失败，请改用「粘贴 Cookie」。",
       "select_devices": "请至少选择一台要跟踪的设备。",
       "qr_expired": "二维码在手机确认前就过期了，已自动生成新码；请在约 30 秒内扫码并在手机上确认。",
-      "qr_waiting": "还没有检测到扫码或手机确认。请扫描二维码、在手机上点确认，然后再提交一次。"
+      "qr_waiting": "还没有检测到扫码或手机确认。请扫描二维码、在手机上点确认，然后再提交一次。",
+      "invalid_credentials": "华为账号或密码错误。请检查后重试；多次失败可能触发风控。"
     },
     "abort": {
       "already_configured": "该华为账号已经添加过了。",
@@ -153,41 +139,51 @@
       "wrong_account": "这个 Cookie 属于另一个华为账号，请用创建该条目时使用的账号登录。"
     },
     "progress": {
-      "browser_login": "正在通过无头浏览器登录华为云，最多约 1 分钟…"
+      "login": "正在登录华为云，最多约 1 分钟…"
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "选项",
-        "description": "地址来源、刷新间隔、跟踪设备与自动重登（可选）。自动重登步骤见 [README](https://github.com/hotkong/ha-huawei-find-device/blob/main/README.md#auto-relogin)。",
+        "description": "地址来源、刷新间隔、跟踪设备与自动重登（可选）。自动重登只在 Cookie 失效且下一次业务请求需要认证时触发；心跳只负责保活和检测。",
         "data": {
           "geocode_provider": "地址来源",
           "amap_key": "高德 Web 服务 Key（仅高德需要）",
           "scan_interval": "自动刷新间隔（分钟，0 = 关闭，默认 15）",
-          "browser_url": "无头浏览器地址（browserless，可选）",
-          "browser_token": "Browserless 访问令牌（可选）",
-          "username": "华为账号（自动重登用，可选）",
-          "password": "华为密码（保存在 HA 中，可选）",
           "devices": "跟踪设备"
         },
         "sections": {
           "auto_login": {
             "name": "自动重登（可选增强）",
-            "description": "仅在 Cookie 失效时使用：通过 browserless 无头浏览器登录并写回新 Cookie。都不填则保持手动贴 Cookie。"
+            "description": "仅在真实业务请求遇到认证失效时使用。保存账号密码后，默认使用内置登录；填写 browserless 地址时优先使用它，服务不可达时再回退到内置登录。验证码/短信仍需人工处理。",
+            "data": {
+              "store_credentials": "保存账号密码用于自动重登",
+              "account": "华为账号（自动重登用，可选）",
+              "password": "华为密码（明文保存在 HA 中，可选）",
+              "browser_url": "browserless 地址（可选）",
+              "browser_token": "Browserless 访问令牌（可选）"
+            },
+            "data_description": {
+              "store_credentials": "开启时必须填写华为账号和密码，账号密码会明文写入该条目的 .storage；关闭并提交会删除已保存的密码。",
+              "account": "开启保存时用于自动重登；关闭保存会删除已保存的密码，账号字段可保留用于下次预填。",
+              "password": "开启保存后会明文写入 HA .storage，请自行评估风险。",
+              "browser_url": "可选，填写 browserless v2 服务地址。填写后优先用 browserless 登录；服务不可达时回退到内置登录。",
+              "browser_token": "仅当 browserless 启用了 token 时填写。"
+            }
           }
         },
         "data_description": {
           "devices": "取消勾选会停止跟踪并清理对应实体。",
-          "browser_url": "仅在 Cookie 失效时使用。填 browserless v2 地址（如 http://192.168.1.100:3000），并填写下面的华为账号密码；验证码/短信仍需人工。",
-          "browser_token": "仅当 browserless 启用了 token 时填写。",
-          "username": "仅用于无头浏览器自动重登；不填则保持手动贴 Cookie。",
-          "password": "与账号一起明文保存在 HA .storage 中，请自行评估风险。",
           "scan_interval": "建议 10–20 分钟；0 表示关闭。"
         }
       }
     },
-    "error": {}
+    "error": {
+      "devices_unavailable": "暂时无法获取设备列表（会话可能已过期），本次只能修改地址与刷新设置。",
+      "no_devices": "该账号下没有可用设备。",
+      "auto_login_incomplete": "开启自动重登时必须同时填写华为账号和密码。"
+    }
   },
   "entity": {
     "button": {
@@ -243,11 +239,17 @@
       },
       "network_signal": {
         "name": "网络信号"
+      },
+      "last_auto_login": {
+        "name": "最近自动重登"
       }
     },
     "binary_sensor": {
       "charging": {
         "name": "充电状态"
+      },
+      "heartbeat": {
+        "name": "会话心跳"
       }
     }
   },
@@ -293,6 +295,11 @@
           "description": "关闭时只测试、不更新 Cookie。"
         }
       }
+    }
+  },
+  "device": {
+    "account": {
+      "name": "账号管理"
     }
   }
 }

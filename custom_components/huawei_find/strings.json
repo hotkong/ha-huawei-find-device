@@ -3,12 +3,11 @@
     "step": {
       "user": {
         "title": "Connect to Huawei Cloud",
-        "description": "Choose how to authenticate:\n- Huawei account and password (recommended): nothing extra to run and no cookie hunting; signing in ends other web sessions of the same account.\n- QR code: scan with the Huawei ID app on the phone; no password and no browserless service.\n- Paste a Cookie: fastest; copy the request header from the [cloud.huawei.com](https://cloud.huawei.com/) Find Device page.\n- browserless: needs a browser service you run yourself.",
+        "description": "Choose how to authenticate:\n- Huawei account and password (recommended): signing in ends other web sessions of the same account.\n- QR code: scan and confirm with the Huawei ID app.\n- Paste a Cookie: copy the Cookie request header from [cloud.huawei.com](https://cloud.huawei.com/).",
         "menu_options": {
           "account": "Huawei account and password (recommended)",
           "qr": "Sign in by QR code",
-          "paste": "Paste a Cookie",
-          "browser": "browserless auto-login"
+          "paste": "Paste a Cookie"
         }
       },
       "devices": {
@@ -21,51 +20,22 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate Huawei Cloud",
-        "description": "Account ending {account}. Choose how to renew:\n- Huawei account and password (recommended): no cookie hunting; signing in ends other web sessions of the same account.\n- QR code: scan with the Huawei ID app on the phone; no password and no browserless service.\n- Paste a new Cookie: fastest; copy the request header from [cloud.huawei.com](https://cloud.huawei.com/).\n- browserless: needs a configured browser service.",
+        "description": "Account ending {account}. Choose how to renew:\n- Huawei account and password (recommended): signing in ends other web sessions of the same account.\n- QR code: scan and confirm with the Huawei ID app.\n- Paste a new Cookie: copy the new Cookie request header from [cloud.huawei.com](https://cloud.huawei.com/).",
         "menu_options": {
           "reauth_account": "Huawei account and password (recommended)",
           "reauth_qr": "Sign in by QR code",
-          "reauth_paste": "Paste a new Cookie",
-          "reauth_browser": "browserless auto-login"
+          "reauth_paste": "Paste a new Cookie"
         }
       },
       "init": {
         "title": "Options",
         "description": "Address source, refresh interval and tracked devices — all on one page."
       },
-      "cookie_preview": {
-        "title": "Cookie obtained",
-        "description": "⚠️ This is a session credential; do not screenshot or share it. The Cookie is pre-filled and editable; continue when it looks right.",
-        "data": {
-          "cookie": "Cookie"
-        }
-      },
-      "reauth_preview": {
-        "title": "Cookie obtained",
-        "description": "⚠️ This is a session credential; do not screenshot or share it. Confirm to write it back and reload this account.",
-        "data": {
-          "cookie": "Cookie"
-        }
-      },
       "paste": {
         "title": "Paste a Cookie",
         "description": "On the Huawei Cloud Find Device page ([cloud.huawei.com](https://cloud.huawei.com/)), open DevTools → Network and copy the Cookie request header.",
         "data": {
           "cookie": "Cookie"
-        }
-      },
-      "browser": {
-        "title": "Get a Cookie with a browser",
-        "description": "{error}Fill in the browserless endpoint and credentials. Submitting logs in and pre-fills the Cookie.",
-        "data": {
-          "browser_url": "Headless browser URL",
-          "browser_token": "Browserless token (optional)",
-          "username": "Huawei account",
-          "password": "Huawei password",
-          "store_credentials": "Store these credentials for automatic re-login"
-        },
-        "data_description": {
-          "store_credentials": "Off by default. When ticked, the credentials are stored in plain text in this entry's .storage."
         }
       },
       "reauth_paste": {
@@ -75,27 +45,31 @@
         },
         "description": "On the Huawei Cloud Find Device page ([cloud.huawei.com](https://cloud.huawei.com/)), open DevTools → Network and copy the new Cookie request header."
       },
-      "reauth_browser": {
-        "title": "Get a Cookie with a browser",
-        "description": "{error}Fill in the browserless endpoint and credentials. Submitting logs in and pre-fills the Cookie.",
-        "data": {
-          "browser_url": "Headless browser URL",
-          "browser_token": "Browserless token (optional)",
-          "username": "Huawei account",
-          "password": "Huawei password",
-          "store_credentials": "Store these credentials for automatic re-login"
-        },
-        "data_description": {
-          "store_credentials": "Off by default. When ticked, the credentials are stored in plain text in this entry's .storage."
-        }
-      },
       "account": {
         "title": "Huawei account",
-        "description": "Sign in with your Huawei ID. The password is used once and is never stored. This installation registers its own device with Huawei on the first sign-in and keeps that identity for later re-authentication. Signing in can end other sessions of the same account, and Huawei may ask for a verification code or refuse the sign-in for a while after repeated attempts.",
+        "description": "{error}Sign in with your Huawei ID. The password is not saved by default and is used only for this sign-in. Expand \"Advanced options\" below when needed to save the account for automatic re-login, fill in the Huawei ID, or configure browserless. Signing in can end other sessions of the same account, and Huawei may ask for a verification code or refuse the sign-in for a while after repeated attempts.",
         "data": {
           "account": "Huawei account (phone number or email)",
-          "password": "Password",
-          "login_id": "Huawei ID to sign in as (only when the number has several)"
+          "password": "Password"
+        },
+        "data_description": {},
+        "sections": {
+          "advanced_options": {
+            "name": "Advanced options (optional)",
+            "description": "Huawei ID, saving the account for automatic re-login, and browserless settings. Usually no need to expand.",
+            "data": {
+              "store_credentials": "Save credentials for automatic re-login",
+              "browser_url": "browserless endpoint (optional)",
+              "browser_token": "browserless token (optional)",
+              "login_id": "Huawei ID to sign in as (only when the number has several)"
+            },
+            "data_description": {
+              "store_credentials": "When on, the account and password are stored in plain text in this entry's .storage. Submitting with it off removes the stored password.",
+              "browser_url": "Optional. Enter the browserless v2 endpoint. Leave empty to use the native account login.",
+              "browser_token": "Only needed when your browserless instance requires a token.",
+              "login_id": "Only when the number is bound to several Huawei IDs; leave empty to choose during sign-in."
+            }
+          }
         }
       },
       "account_choice": {
@@ -107,26 +81,38 @@
       },
       "reauth_account": {
         "title": "Sign in again with the Huawei account",
-        "description": "The Huawei Cloud session has expired. Signing in with the account and password renews it without pasting a cookie.",
+        "description": "{error}The Huawei Cloud session has expired. Signing in with the account and password renews it without pasting a cookie. Expand \"Advanced options\" below when needed to update the saved credentials, fill in the Huawei ID, or configure browserless.",
         "data": {
           "account": "Huawei account (phone number or email)",
-          "password": "Password",
-          "login_id": "Huawei ID to sign in as (only when the number has several)"
+          "password": "Password"
+        },
+        "data_description": {},
+        "sections": {
+          "advanced_options": {
+            "name": "Advanced options (optional)",
+            "description": "Huawei ID, saving the account for automatic re-login, and browserless settings. Usually no need to expand.",
+            "data": {
+              "store_credentials": "Save credentials for automatic re-login",
+              "browser_url": "browserless endpoint (optional)",
+              "browser_token": "browserless token (optional)",
+              "login_id": "Huawei ID to sign in as (only when the number has several)"
+            },
+            "data_description": {
+              "store_credentials": "When on, the account and password are stored in plain text in this entry's .storage. Submitting with it off removes the stored password.",
+              "browser_url": "Optional. Enter the browserless v2 endpoint. Leave empty to use the native account login.",
+              "browser_token": "Only needed when your browserless instance requires a token.",
+              "login_id": "Only when the number is bound to several Huawei IDs; leave empty to choose during sign-in."
+            }
+          }
         }
       },
       "qr": {
         "title": "Sign in by QR code",
-        "description": "Scan this code with the Huawei ID app on your phone, then confirm the sign-in there:\n\n{qr_image}\n\nIf the image does not render, open the [QR page]({qr_page}). The code is valid for about 30 seconds; if it expires, submit again for a new one.\n\nAfter confirming on the phone, tick the box and submit — the scan uses the phone's existing Huawei session, with no password and no browserless service.",
-        "data": {
-          "scanned": "I have confirmed the sign-in on my phone"
-        }
+        "description": "Scan this code with the Huawei ID app on your phone, then confirm the sign-in there:\n\n{qr_image}\n\nThe code is valid for about 30 seconds; if it expires, submit again for a new one.\n\nAfter confirming on the phone, submit."
       },
       "reauth_qr": {
         "title": "Sign in again by QR code",
-        "description": "Scan this code with the Huawei ID app on your phone, then confirm the sign-in there:\n\n{qr_image}\n\nIf the image does not render, open the [QR page]({qr_page}). The code is valid for about 30 seconds; if it expires, submit again for a new one.\n\nAfter confirming on the phone, tick the box and submit — the scan uses the phone's existing Huawei session, with no password and no browserless service.",
-        "data": {
-          "scanned": "I have confirmed the sign-in on my phone"
-        }
+        "description": "Scan this code with the Huawei ID app on your phone, then confirm the sign-in there:\n\n{qr_image}\n\nThe code is valid for about 30 seconds; if it expires, submit again for a new one.\n\nAfter confirming on the phone, submit."
       }
     },
     "error": {
@@ -134,7 +120,6 @@
       "cannot_connect": "Cannot reach Huawei Cloud.",
       "no_devices": "No devices found for this account.",
       "devices_unavailable": "Could not load the device list (the session may have expired). Only the address/refresh settings can be changed right now.",
-      "browser_login_invalid": "Browser URL, Huawei account and password are required.",
       "browser_login_failed": "Browser login failed: {error}",
       "verification_required": "Huawei asks this account for a verification code. Use \"Paste a Cookie\" instead: log in at cloud.huawei.com, open \"Find Device\", then copy the Cookie request header.",
       "rate_limited": "Too many sign-in attempts. Wait a few minutes before trying again; Huawei can lock the account when it is asked repeatedly.",
@@ -142,7 +127,8 @@
       "device_identity_error": "Huawei could not register this installation as a login device. Try again; if it keeps failing, use \"Paste a Cookie\" instead.",
       "select_devices": "Select at least one device to track.",
       "qr_expired": "That QR code expired before the phone confirmed it. A new code was generated; scan it and confirm within about 30 seconds.",
-      "qr_waiting": "Huawei has not seen the scan or the phone confirmation yet. Scan the code, confirm on the phone, then submit again."
+      "qr_waiting": "Huawei has not seen the scan or the phone confirmation yet. Scan the code, confirm on the phone, then submit again.",
+      "invalid_credentials": "The Huawei account or password was rejected. Check it and try again; repeated failures may trigger risk control."
     },
     "abort": {
       "already_configured": "This Huawei account is already configured.",
@@ -153,41 +139,51 @@
       "wrong_account": "That cookie belongs to a different Huawei ID. Sign in as the account this entry was created with."
     },
     "progress": {
-      "browser_login": "Logging in through the headless browser (up to about a minute)…"
+      "login": "Signing in to Huawei Cloud, up to about a minute…"
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Options",
-        "description": "Address source, refresh interval, tracked devices and optional automatic re-login. Setup: [README](https://github.com/hotkong/ha-huawei-find-device/blob/main/README.md#auto-relogin).",
+        "description": "Address source, refresh interval, tracked devices and optional automatic re-login. Re-login runs only when a real request needs authentication after the cookie expired; the heartbeat only keeps the session alive and detects expiry.",
         "data": {
-          "geocode_provider": "Address provider",
-          "amap_key": "AMap web service key (AMap only)",
+          "geocode_provider": "Address source",
+          "amap_key": "AMap web service key (only for AMap)",
           "scan_interval": "Automatic refresh interval (minutes, 0 = disabled, default 15)",
-          "browser_url": "Headless browser URL (browserless, optional)",
-          "browser_token": "Browserless token (optional)",
-          "username": "Huawei account (for auto re-login, optional)",
-          "password": "Huawei password (stored in HA, optional)",
           "devices": "Tracked devices"
         },
         "sections": {
           "auto_login": {
             "name": "Automatic re-login (optional)",
-            "description": "Only used when the pasted cookie expires: log in through a browserless endpoint and store the new cookie. Leave empty to keep manual paste."
+            "description": "Used only when a real request meets an expired session. After saving credentials, the native login is used by default; when a browserless endpoint is configured it is tried first, falling back to the native login only if the service is unavailable. Verification codes still need manual action.",
+            "data": {
+              "store_credentials": "Save credentials for automatic re-login",
+              "account": "Huawei account (for auto re-login, optional)",
+              "password": "Huawei password (stored in HA, optional)",
+              "browser_url": "browserless endpoint (optional)",
+              "browser_token": "browserless token (optional)"
+            },
+            "data_description": {
+              "store_credentials": "When on, the Huawei account and password are required and stored in plain text in this entry's .storage; submitting with it off removes the stored password.",
+              "account": "Used for automatic re-login when saving is enabled; turning saving off removes the saved password while the account field may remain for prefilling.",
+              "password": "Stored in plain text in HA .storage when saving is enabled; evaluate the risk.",
+              "browser_url": "Optional. Enter the browserless v2 endpoint. Tried before the native login; falls back to native only when the service is unavailable.",
+              "browser_token": "Only needed when your browserless instance requires a token."
+            }
           }
         },
         "data_description": {
           "devices": "Unchecking stops tracking and cleans up the related entities.",
-          "browser_url": "Used only when the cookie expires. browserless v2 endpoint (e.g. http://192.168.1.100:3000) plus the Huawei credentials below; verification codes still need manual action.",
-          "browser_token": "Only needed when your browserless instance requires a token.",
-          "username": "Used only for the headless-login fallback; leave empty to keep manual cookie paste.",
-          "password": "Stored in plain text in HA .storage; evaluate the risk before enabling.",
           "scan_interval": "10–20 minutes recommended; 0 disables automatic refresh."
         }
       }
     },
-    "error": {}
+    "error": {
+      "devices_unavailable": "Could not load the device list (the session may have expired). Only the address/refresh settings can be changed right now.",
+      "no_devices": "No devices found for this account.",
+      "auto_login_incomplete": "The Huawei account and password are required when automatic re-login is enabled."
+    }
   },
   "entity": {
     "button": {
@@ -243,11 +239,17 @@
       },
       "network_signal": {
         "name": "Network signal"
+      },
+      "last_auto_login": {
+        "name": "Last automatic re-login"
       }
     },
     "binary_sensor": {
       "charging": {
         "name": "Charging status"
+      },
+      "heartbeat": {
+        "name": "Session heartbeat"
       }
     }
   },
@@ -293,6 +295,11 @@
           "description": "Turn off to test without storing the cookie."
         }
       }
+    }
+  },
+  "device": {
+    "account": {
+      "name": "Account management"
     }
   }
 }
