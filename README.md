@@ -105,8 +105,6 @@ integration reads everything from Huawei Cloud.
 4. 回到 HA：设置 → 设备与服务 → 添加集成 → **Huawei Cloud Find Device**，粘贴 Cookie；
 5. 勾选要跟踪的设备，提交。
 
-> 注：下方截图来自旧版界面，实际认证入口以正文为准（华为账号密码 / 扫码登录 / 粘贴 Cookie）。
-
 <p align="center">
   <img width="617" height="411" alt="image" src="https://github.com/user-attachments/assets/d1d359b3-52f1-495a-9fdd-107270dbe2a0" />
 </p>
