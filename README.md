@@ -108,7 +108,7 @@ integration reads everything from Huawei Cloud.
 > 注：下方截图来自旧版界面，实际认证入口以正文为准（华为账号密码 / 扫码登录 / 粘贴 Cookie）。
 
 <p align="center">
-  <img src="assets/screenshots/config-flow.png" alt="添加集成时的认证方式选择" width="66%">
+  <img width="617" height="411" alt="image" src="https://github.com/user-attachments/assets/d1d359b3-52f1-495a-9fdd-107270dbe2a0" />
 </p>
 
 > 必须从请求头复制：浏览器控制台里的 `document.cookie` 拿不到登录态的完整信息。
