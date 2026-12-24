@@ -37,7 +37,6 @@ def _runtime():
         login_lock=asyncio.Lock(),
         reauth_requested=False,
         login_error=None,
-        expiry_warned=False,
         last_auto_login_success=None,
         last_auto_login_method=None,
     )

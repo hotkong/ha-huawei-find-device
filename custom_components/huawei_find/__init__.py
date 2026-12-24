@@ -76,7 +76,6 @@ from .helpers import (  # noqa: F401  (re-exported for platforms and tests)
 )
 from .options import (  # noqa: F401  (re-exported for config flow and tests)
     _async_heartbeat,
-    _check_expiry_reminder,
     apply_options,
     auth_age_days,
 )
@@ -203,6 +202,11 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the config entry."""
+    # Older versions raised an age-based reminder that could outlive the
+    # session it warned about; remove any notification they left behind.
+    persistent_notification.async_dismiss(
+        hass, f"{DOMAIN}_expiry_{entry.entry_id}"
+    )
     client = HuaweiFindClient(
         entry.data.get(CONF_COOKIE, ""),
         cookie_listener=_make_cookie_listener(hass, entry),

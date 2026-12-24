@@ -18,7 +18,6 @@ class SetCookieServiceTests(unittest.IsolatedAsyncioTestCase):
             ),
             client=SimpleNamespace(set_cookie=Mock()),
             reauth_requested=True,
-            expiry_warned=True,
             login_error="old failure",
             auth_generation=0,
         )

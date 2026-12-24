@@ -35,17 +35,24 @@ class HeartbeatTests(unittest.IsolatedAsyncioTestCase):
             heartbeat_ok=False,
             last_heartbeat=None,
             reauth_requested=True,
-            expiry_warned=False,
-            entry=SimpleNamespace(entry_id="entry-1", data={}),
+            entry=SimpleNamespace(
+                entry_id="entry-1",
+                data={
+                    "auth_time": (
+                        dt_util.utcnow() - timedelta(days=10)
+                    ).isoformat()
+                },
+            ),
         )
         with patch.object(options.persistent_notification, "async_dismiss"), \
-             patch.object(options, "_check_expiry_reminder"), \
+             patch.object(options.persistent_notification, "async_create") as create, \
              patch.object(options, "async_dispatcher_send"):
             await options._async_heartbeat(SimpleNamespace(), runtime)
 
         self.assertFalse(runtime.reauth_requested)
         self.assertTrue(runtime.heartbeat_ok)
         self.assertEqual(runtime.heartbeat_failures, 0)
+        create.assert_not_called()
 
     async def test_auth_failure_only_records_the_session_state(self):
         runtime = SimpleNamespace(
@@ -58,7 +65,6 @@ class HeartbeatTests(unittest.IsolatedAsyncioTestCase):
             heartbeat_ok=True,
             last_heartbeat=None,
             reauth_requested=False,
-            expiry_warned=False,
             entry=SimpleNamespace(entry_id="entry-1", data={}),
         )
         with patch.object(options, "async_dispatcher_send"):

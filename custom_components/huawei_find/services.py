@@ -51,7 +51,6 @@ async def async_handle_set_cookie(hass: HomeAssistant, call: ServiceCall) -> Non
             _LOGGER.error("set_cookie rejected: %s", err)
             continue
         runtime.reauth_requested = False
-        runtime.expiry_warned = False
         runtime.login_error = None
         runtime.auth_generation = getattr(runtime, "auth_generation", 0) + 1
         data = {
@@ -65,9 +64,6 @@ async def async_handle_set_cookie(hass: HomeAssistant, call: ServiceCall) -> Non
         hass.config_entries.async_update_entry(runtime.entry, data=data)
         persistent_notification.async_dismiss(
             hass, f"{DOMAIN}_reauth_{runtime.entry.entry_id}"
-        )
-        persistent_notification.async_dismiss(
-            hass, f"{DOMAIN}_expiry_{runtime.entry.entry_id}"
         )
         abort_reauth_flows(hass, runtime.entry)
         _LOGGER.info("Cookie updated via service for %s", runtime.entry.title)
@@ -213,7 +209,6 @@ async def async_handle_refresh_cookie(
                     f"{runtime.entry.title}: cookie rejected: {err}"
                 ) from err
             runtime.reauth_requested = False
-            runtime.expiry_warned = False
             runtime.login_error = None
             runtime.auth_generation = getattr(runtime, "auth_generation", 0) + 1
             data = {
@@ -227,9 +222,6 @@ async def async_handle_refresh_cookie(
             hass.config_entries.async_update_entry(runtime.entry, data=data)
             persistent_notification.async_dismiss(
                 hass, f"{DOMAIN}_reauth_{runtime.entry.entry_id}"
-            )
-            persistent_notification.async_dismiss(
-                hass, f"{DOMAIN}_expiry_{runtime.entry.entry_id}"
             )
             abort_reauth_flows(hass, runtime.entry)
             _LOGGER.info(

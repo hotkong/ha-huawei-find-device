@@ -57,7 +57,6 @@ def _runtime():
         heartbeat_failures=0,
         last_heartbeat=None,
         reauth_requested=False,
-        expiry_warned=False,
         login_error="verification required",
         last_auto_login_success=None,
         last_auto_login_method=None,

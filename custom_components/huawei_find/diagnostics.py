@@ -116,7 +116,6 @@ def _session_summary(runtime: HuaweiFindRuntime) -> dict[str, Any]:
         "heartbeat_failures": runtime.heartbeat_failures,
         "last_heartbeat": _iso(runtime.last_heartbeat),
         "reauth_requested": runtime.reauth_requested,
-        "expiry_warned": runtime.expiry_warned,
         "last_login_error": runtime.login_error,
         "last_auto_login_success": _iso(runtime.last_auto_login_success),
         "last_auto_login_method": runtime.last_auto_login_method,

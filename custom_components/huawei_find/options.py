@@ -1,4 +1,4 @@
-"""Options hot-apply, session age and the heartbeat/expiry reminders."""
+"""Options hot-apply, session age and the heartbeat."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_STORE_CREDENTIALS,
     DOMAIN,
-    EXPIRY_WARNING_DAYS,
     GEOCODE_AUTO,
 )
 from .coordinator import _async_refresh_addresses, _start_auto_refresh
@@ -46,33 +45,6 @@ def auth_age_days(entry: ConfigEntry) -> float | None:
     if parsed is None:
         return None
     return (dt_util.utcnow() - parsed).total_seconds() / 86400
-
-
-def _check_expiry_reminder(
-    hass: HomeAssistant, runtime: HuaweiFindRuntime
-) -> None:
-    """Warn once when the cookie is getting close to the observed lifetime."""
-    days = auth_age_days(runtime.entry)
-    if days is None:
-        return
-    notification_id = f"{DOMAIN}_expiry_{runtime.entry.entry_id}"
-    if days < EXPIRY_WARNING_DAYS:
-        persistent_notification.async_dismiss(hass, notification_id)
-        runtime.expiry_warned = False
-        return
-    if runtime.expiry_warned:
-        return
-    runtime.expiry_warned = True
-    persistent_notification.async_create(
-        hass,
-        f"The Huawei Cloud cookie has been in use for {days:.0f} days. "
-        "Session lifetime is not fixed, so if location updates stop working, "
-        "update the cookie to restore them.\n\n"
-        "Settings > Devices & Services > Huawei Cloud Find Device > "
-        "Re-authenticate, or call huawei_find.set_cookie.",
-        title="Huawei Cloud Find Device: consider refreshing the cookie",
-        notification_id=notification_id,
-    )
 
 
 async def _async_heartbeat(hass: HomeAssistant, runtime: HuaweiFindRuntime) -> None:
@@ -105,7 +77,6 @@ async def _async_heartbeat(hass: HomeAssistant, runtime: HuaweiFindRuntime) -> N
         persistent_notification.async_dismiss(
             hass, f"{DOMAIN}_reauth_{runtime.entry.entry_id}"
         )
-        _check_expiry_reminder(hass, runtime)
     finally:
         async_dispatcher_send(hass, signal_account(runtime.entry.entry_id))
 

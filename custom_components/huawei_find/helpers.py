@@ -204,7 +204,6 @@ class HuaweiFindRuntime:
     heartbeat_ok: bool | None = None
     last_heartbeat: Any = None
     heartbeat_failures: int = 0
-    expiry_warned: bool = False
     unloading: bool = False
     tasks: set[asyncio.Task] = field(default_factory=set)
     last_ring: dict[str, float] = field(default_factory=dict)

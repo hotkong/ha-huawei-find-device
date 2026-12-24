@@ -131,8 +131,8 @@ integration reads everything from Huawei Cloud.
 
 > **让 Cookie 更耐用的实测经验**：用**无痕窗口**打开 <https://cloud.huawei.com/> 登录并提取 Cookie，
 > **提取完尽快关闭无痕窗口**；之后不要在普通窗口再登录同一个华为账号，避免两边会话互相轮换、
-> 把 HA 里的 Cookie 顶掉。配合 10–20 分钟的自动刷新，Cookie 通常能稳定使用很久
-> （实测远超默认的 6 天提醒线）。关闭无痕窗口只是清掉本地 Cookie，不会主动登出服务端会话。
+> 把 HA 里的 Cookie 顶掉。配合 10–20 分钟的自动刷新，Cookie 通常能稳定使用很久。
+> 关闭无痕窗口只是清掉本地 Cookie，不会主动登出服务端会话。
 
 需要第二个账号时，重复第 1–5 步即可（详见下文「多账号」）。
 
@@ -244,7 +244,7 @@ Cookie 仍是主认证。自动重登由真实业务请求触发：刷新、定�
 - 集成会自动保持会话活跃；真实业务请求发现会话失效时会弹通知，点「重新验证」重新登录或粘贴新 Cookie 即可；
 - 心跳每 5 分钟检测一次会话；它会记录失效但不会主动发起登录，自动重登仍只在真实业务请求遇到认证失效时触发；
 - 启用心跳/自动重登诊断实体后，可以看到会话是否正常、最近一次自动重登时间及方式；
-- Cookie 使用较长时间后会提醒你提前更新；
+- 不再按 Cookie 使用天数弹提前提醒；只有真实认证失败时才会提示重新授权；
 - 也可以用 `huawei_find.set_cookie` 服务直接更新，不必进入界面。
 
 ### 已知限制
@@ -265,7 +265,7 @@ Cookie 仍是主认证。自动重登由真实业务请求触发：刷新、定�
 - [x] 地址反查（自动降级：华为 → 高德 → OSM）
 - [x] 自动刷新间隔
 - [x] 失败保留最后坐标、跳过禁用设备
-- [x] 会话保活、失效提醒、提前提醒更新
+- [x] 会话保活、失效提醒
 - [x] 响铃按钮（自有手机/手表/手环 + 带 `bell` 能力的耳机）
 - [x] 多账号支持
 - [x] 选项即时生效、切换地址源立即重新解析
@@ -360,7 +360,7 @@ re-registers automatically.
 > copy the `Cookie` header, then **close the incognito window right away**. Don't sign into
 > the same Huawei account in a normal window afterwards — the two sessions rotate each
 > other's cookies and can invalidate the one HA is using. With a 10–20 minute refresh
-> interval the cookie usually stays valid far beyond the 6-day reminder.
+> interval the cookie usually stays valid for a long time.
 
 ### Entities
 

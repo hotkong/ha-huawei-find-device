@@ -85,16 +85,12 @@ async def _persist_login(
 
     hass.config_entries.async_update_entry(runtime.entry, data=data)
     runtime.reauth_requested = False
-    runtime.expiry_warned = False
     runtime.login_error = None
     runtime.last_auto_login_success = now
     runtime.last_auto_login_method = method
     runtime.auth_generation = getattr(runtime, "auth_generation", 0) + 1
     persistent_notification.async_dismiss(
         hass, f"{DOMAIN}_reauth_{runtime.entry.entry_id}"
-    )
-    persistent_notification.async_dismiss(
-        hass, f"{DOMAIN}_expiry_{runtime.entry.entry_id}"
     )
     abort_reauth_flows(hass, runtime.entry)
     return None

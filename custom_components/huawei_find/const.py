@@ -59,9 +59,6 @@ RING_RETRIES = 1  # Huawei push delivery can fail once while the phone wakes up
 RING_RETRY_DELAY = 3  # seconds before retrying a failed ring push
 HW_MODEL = "noh-an00"  # x-hw-model header the portal sends
 
-# Warn the user before the observed ~7 day session lifetime runs out
-EXPIRY_WARNING_DAYS = 6
-
 ATTR_DEVICE_ID = "device_id"
 ATTR_LATITUDE = "latitude"
 ATTR_LONGITUDE = "longitude"
