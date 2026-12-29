@@ -849,6 +849,48 @@ class HuaweiFindClient:
             unique.append(device)
         return unique
 
+    async def async_get_item_last_result(
+        self, device: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Return the last cloud-known result for one Tag/find-my-item device.
+
+        The items tab keeps the last reported fix in each device's
+        ``locateResult``.  A BLE-only Tag can answer
+        ``queryLocateResult`` with ``exeResult=-1`` and no payload while the
+        portal still shows that last fix, so reading it keeps HA in sync
+        instead of replaying our older cached position.
+        """
+        data = await self._post(
+            EP_DEVICE_LIST,
+            {
+                "traceId": trace_id(),
+                "tabLocation": 1,
+                "portalType": 0,
+                "deviceType": 0,
+            },
+        )
+        code = data.get("_code")
+        if code == 990:
+            raise HuaweiFindAuthError(
+                str(data.get("info") or "authentication failed (code 990)")
+            )
+        if code != 0:
+            raise HuaweiFindError(
+                f"Failed to fetch item devices: {data.get('info') or code}"
+            )
+        for raw in data.get("deviceList") or []:
+            if raw.get("deviceId") != device["id"]:
+                continue
+            parsed = _parse_locate_info(
+                _json_dict(raw.get("locateResult")),
+                raw.get("perDeviceType") or device.get("per_device_type"),
+            )
+            if parsed is None:
+                return None
+            parsed["status"] = "ok"
+            return parsed
+        return None
+
     # -- Locating ------------------------------------------------------------
 
     def _locate_payload(self, device: dict[str, Any]) -> dict[str, Any]:

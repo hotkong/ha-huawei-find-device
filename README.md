@@ -58,6 +58,7 @@ integration reads everything from Huawei Cloud.
 - 电量、充电状态、上次定位状态各自独立成实体；
 - 自有手机额外提供网络名、网络类型（Wi-Fi/移动网络）和信号格数（Wi-Fi 0–4、移动网络 0–5）传感器；手机号不落库、不建实体；
 - 单次定位失败不会清空位置：沿用上次结果并标记为「过期」，HA 重启后也保留；
+- HUAWEI Tag/物品没有独立联网，刷新不会把它像手机一样唤醒；位置由绑定手机或附近开启「查找网络」的华为设备发现后上报。查询拿不到新结果时，集成会回退读取设备列表里的最后已知位置，和 App 展示对齐；
 - HA 设备页展示华为返回的型号、固件版本、序列号；接口不提供 MAC，不会伪造；
 - 在界面上禁用的设备会被自动跳过，不再无谓唤醒；
 - 配置完成后可随时在「配置」页面增删要跟踪的设备，被移除设备的实体与设备条目会自动清理。
@@ -253,6 +254,7 @@ Cookie 仍是主认证。自动重登由真实业务请求触发：刷新、定�
   集成会显示不可用/无坐标；请先在手机设置里打开定位服务及华为「查找设备」的定位权限；
 - 响铃支持本账号自己的手机/手表/手环，以及带 `bell` 能力的耳机（如 FreeBuds Lipstick）；家人共享的设备不支持；
 - 手表/手环也能定位，但需要设备在线；离线时查询会返回「设备不活跃」；
+- **HUAWEI Tag/物品不会像手机那样被刷新唤醒**：它本身不联网，位置只能在绑定手机或周围开启「查找网络」的华为设备发现它时更新；没有新上报时显示云端最后一次位置（查询无结果时回退设备列表的最后已知结果），所以可能比当前时间旧；
 - 返回的坐标可能是云端缓存（例如设备离线时返回的上一次定位）；
 - 地址反查依赖第三方服务，偶发超时会沿用上次地址并标记为已过期；
 - 华为云会话失效后默认需手动更新 Cookie；开启「保存账号密码」后，才会在下一次真实业务请求遇到失效时自动恢复，遇到验证码/短信仍需人工；
@@ -303,6 +305,7 @@ still works.
 - Own phones also expose the network name (Wi-Fi SSID or mobile network), the network type and signal bars (Wi-Fi 0–4, mobile 0–5); the phone number is never stored;
 - The device page shows the model, firmware version and serial number reported by Huawei (the API has no MAC, so none is invented);
 - Failed lookups keep the last known position (marked stale), and results survive restarts;
+- HUAWEI Tag / find-my-item trackers have no connectivity of their own, so a refresh cannot wake them like a phone; their position is reported only when the paired phone or a nearby Huawei device with Find Network discovers them. When the Tag query returns no new result, the integration falls back to the device list's last known position to match the app;
 - Devices disabled in the UI are skipped automatically;
 - Tracked devices can be added or removed later from the Options page, with entities and device entries cleaned up.
 
@@ -393,6 +396,7 @@ chance of hitting a verification challenge. Enable `sensor.<account>_last_auto_l
   reports unavailable/no coordinates. Enable location services and permissions on the phone first;
 - Ringing only works for your own phones, watches, bands, Tags and `bell` earbuds, not for shared ones;
 - Watches/bands can be located too when online; offline ones report "device inactive";
+- **HUAWEI Tag / find-my-item trackers cannot be woken by a refresh**: they have no connectivity of their own, so their position is reported only when the paired phone or a nearby Huawei device with Find Network discovers them. Without a new report the integration shows the last cloud-known position (falling back to the device list's last result when the Tag query returns none), which may be older than the current time;
 - Returned coordinates may come from Huawei's cache (e.g. the last known fix while the device is offline);
 - Address lookup is best effort and falls back to the previous address;
 - Session lifetime is not fixed; without saving the account and password for automatic

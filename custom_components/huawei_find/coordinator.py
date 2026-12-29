@@ -211,6 +211,33 @@ def _needs_geocode(result: dict[str, Any], provider: str) -> bool:
     return not result.get("result_stale") or not result.get("address")
 
 
+def _is_newer_tag_result(
+    candidate: dict[str, Any] | None,
+    current: dict[str, Any],
+    previous: dict[str, Any],
+) -> bool:
+    """Whether a device-list result should replace the current Tag result.
+
+    Only accept a real coordinate whose fix time advances beyond both the
+    query result and our cached result.  Tag queries may return no fix at all
+    while the items list still carries the last cloud-known position; an
+    error must not roll the position back to an older fix.
+    """
+    if not candidate or candidate.get("latitude") is None:
+        return False
+    candidate_fix = candidate.get("fix_time")
+    known_fixes = [
+        str(item["fix_time"])
+        for item in (current, previous)
+        if item.get("latitude") is not None and item.get("fix_time")
+    ]
+    if not known_fixes:
+        return True
+    if candidate_fix is None:
+        return False
+    return str(candidate_fix) > max(known_fixes)
+
+
 async def async_refresh_device(
     hass: HomeAssistant, runtime: HuaweiFindRuntime, device_id: str
 ) -> dict[str, Any]:
@@ -272,7 +299,30 @@ async def async_refresh_device(
             finally:
                 runtime.refreshing.discard(device_id)
 
-            result = _merge_result(runtime.results.get(device_id) or {}, result)
+            previous = runtime.results.get(device_id) or {}
+            if (
+                str(device.get("per_device_type") or "") == "3"
+                and result.get("status") != "auth_expired"
+                and (result.get("status") != "ok" or result.get("result_stale"))
+            ):
+                try:
+                    async with runtime.semaphore:
+                        tag_result = await runtime.client.async_get_item_last_result(
+                            device
+                        )
+                except Exception as err:  # noqa: BLE001 - fallback must not fail a refresh
+                    _LOGGER.debug(
+                        "Failed to read the last item result for %s: %s",
+                        device.get("name"),
+                        err,
+                    )
+                else:
+                    if _is_newer_tag_result(tag_result, result, previous):
+                        if result.get("last_error"):
+                            tag_result["last_error"] = result["last_error"]
+                        result = tag_result
+
+            result = _merge_result(previous, result)
 
             if _needs_geocode(result, runtime.geocode_provider):
                 try:
